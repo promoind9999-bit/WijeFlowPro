@@ -701,8 +701,7 @@ class QuickReplyImeService : InputMethodService() {
         val replies = db.getAll(category = activeQuickCategory)
         if (replies.isEmpty()) {
             val empty = TextView(this).apply {
-                text = "මෙතන තවම replies නෑ.
-Settings icon (⚙️) එක ඔබලා Quick Replies add කරන්න."
+                text = "මෙතන තවම replies නෑ.\nSettings icon (⚙️) එක ඔබලා Quick Replies add කරන්න."
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTextColor(hintColor())
                 gravity = Gravity.CENTER
