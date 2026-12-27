@@ -54,7 +54,7 @@ class MainActivity : AppCompatActivity() {
                 refreshReplies()
             },
             onCopy = { item ->
-                copyToClipboard("WijeFlow Reply", item.body)
+                copyToClipboard("DBord Reply", item.body)
                 Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show()
             },
             onEdit = { item -> showReplyEditor(item) },
@@ -114,19 +114,19 @@ class MainActivity : AppCompatActivity() {
 
         when {
             isSelected -> {
-                binding.tvStatusTitle.text = "WijeFlow Pro Active ✓"
+                binding.tvStatusTitle.text = "DBord Active ✓"
                 binding.tvStatusTitle.setTextColor(ContextCompat.getColor(this, R.color.wf_emerald))
                 binding.tvStatusSubtitle.text = "WhatsApp එකේ ⚡ icon එකෙන් one-touch replies යවන්න."
             }
             isEnabled -> {
                 binding.tvStatusTitle.text = "Enabled — Ready to Select"
                 binding.tvStatusTitle.setTextColor(ContextCompat.getColor(this, R.color.wf_amber))
-                binding.tvStatusSubtitle.text = "Tap '2. Select Keyboard' to make WijeFlow Pro active."
+                binding.tvStatusSubtitle.text = "Tap '2. Select Keyboard' to make DBord active."
             }
             else -> {
-                binding.tvStatusTitle.text = "Setup WijeFlow Pro"
+                binding.tvStatusTitle.text = "Setup DBord"
                 binding.tvStatusTitle.setTextColor(ContextCompat.getColor(this, R.color.wf_text_primary))
-                binding.tvStatusSubtitle.text = "Tap '1. Enable' and switch ON WijeFlow Pro."
+                binding.tvStatusSubtitle.text = "Tap '1. Enable' and switch ON DBord."
             }
         }
     }
@@ -229,6 +229,75 @@ class MainActivity : AppCompatActivity() {
         val b = DialogSettingsBinding.inflate(layoutInflater)
         dialog.setContentView(b.root)
 
+        fun refreshPreview() {
+            val isLight = prefs.kbTheme == "light"
+            val isOled = prefs.kbTheme == "oled"
+            val bg = ContextCompat.getColor(
+                this,
+                when {
+                    isLight -> R.color.kb_light_bg
+                    isOled -> R.color.kb_oled_bg
+                    else -> R.color.kb_dark_bg
+                }
+            )
+            val spaceBg = ContextCompat.getColor(
+                this,
+                when {
+                    isLight -> R.color.kb_light_space
+                    isOled -> R.color.kb_oled_space
+                    else -> R.color.kb_dark_space
+                }
+            )
+            val textCol = ContextCompat.getColor(
+                this,
+                when {
+                    isLight -> R.color.kb_light_text
+                    isOled -> R.color.kb_oled_text
+                    else -> R.color.kb_dark_text
+                }
+            )
+            val hintCol = ContextCompat.getColor(
+                this,
+                when {
+                    isLight -> R.color.kb_light_hint
+                    isOled -> R.color.kb_oled_hint
+                    else -> R.color.kb_dark_hint
+                }
+            )
+            val accentCol = when (prefs.accentTheme) {
+                "emerald" -> Color.parseColor(if (isLight) "#059669" else "#34D399")
+                "amber" -> Color.parseColor(if (isLight) "#D97706" else "#F5B041")
+                "mono" -> Color.parseColor(if (isLight) "#1F2937" else "#E5E7EB")
+                else -> ContextCompat.getColor(this, if (isLight) R.color.kb_light_enter else R.color.kb_dark_enter)
+            }
+            val onAccentCol = when (prefs.accentTheme) {
+                "amber" -> Color.parseColor("#1F1300")
+                "mono" -> Color.parseColor(if (isLight) "#FFFFFF" else "#111318")
+                else -> Color.parseColor(if (isLight) "#FFFFFF" else "#0D1D1B")
+            }
+            b.previewCard.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(bg)
+                setStroke(dp(1), ContextCompat.getColor(this@MainActivity, R.color.wf_stroke))
+            }
+            b.previewNumRow.visibility = if (prefs.numberRowEnabled) View.VISIBLE else View.GONE
+            b.previewNumRow.setTextColor(hintCol)
+            b.previewRow1.setTextColor(textCol)
+            b.previewSpace.setTextColor(hintCol)
+            b.previewSpace.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(spaceBg)
+            }
+            b.previewEnter.setTextColor(onAccentCol)
+            b.previewEnter.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(13).toFloat()
+                setColor(accentCol)
+            }
+        }
+
         when (prefs.kbTheme) {
             "oled" -> b.rbThemeOled.isChecked = true
             "light" -> b.rbThemeLight.isChecked = true
@@ -240,12 +309,18 @@ class MainActivity : AppCompatActivity() {
             "mono" -> b.rbAccentMono.isChecked = true
             else -> b.rbAccentTeal.isChecked = true
         }
+        b.swNumberRow.isChecked = prefs.numberRowEnabled
         b.swAutoSend.isChecked = prefs.autoSendWhatsApp
         b.swSuggestions.isChecked = prefs.suggestionsEnabled
         b.swKeyPreview.isChecked = prefs.keyPreviewEnabled
         b.swDoubleSpace.isChecked = prefs.doubleSpacePeriod
-        b.swHaptic.isChecked = prefs.hapticEnabled
 
+        when (prefs.hapticLevel) {
+            0 -> b.rbHapOff.isChecked = true
+            2 -> b.rbHapMed.isChecked = true
+            3 -> b.rbHapStrong.isChecked = true
+            else -> b.rbHapCrisp.isChecked = true
+        }
         when (prefs.keyHeightLevel) {
             0 -> b.rbCompact.isChecked = true
             2 -> b.rbTall.isChecked = true
@@ -262,12 +337,15 @@ class MainActivity : AppCompatActivity() {
             else -> b.rbPadNormal.isChecked = true
         }
 
+        refreshPreview()
+
         b.rgTheme.setOnCheckedChangeListener { _, checkedId ->
             prefs.kbTheme = when (checkedId) {
                 b.rbThemeOled.id -> "oled"
                 b.rbThemeLight.id -> "light"
                 else -> "graphite"
             }
+            refreshPreview()
         }
         b.rgAccent.setOnCheckedChangeListener { _, checkedId ->
             prefs.accentTheme = when (checkedId) {
@@ -276,13 +354,25 @@ class MainActivity : AppCompatActivity() {
                 b.rbAccentMono.id -> "mono"
                 else -> "teal"
             }
+            refreshPreview()
+        }
+        b.swNumberRow.setOnCheckedChangeListener { _, checked ->
+            prefs.numberRowEnabled = checked
+            refreshPreview()
         }
         b.swAutoSend.setOnCheckedChangeListener { _, checked -> prefs.autoSendWhatsApp = checked }
         b.swSuggestions.setOnCheckedChangeListener { _, checked -> prefs.suggestionsEnabled = checked }
         b.swKeyPreview.setOnCheckedChangeListener { _, checked -> prefs.keyPreviewEnabled = checked }
         b.swDoubleSpace.setOnCheckedChangeListener { _, checked -> prefs.doubleSpacePeriod = checked }
-        b.swHaptic.setOnCheckedChangeListener { _, checked -> prefs.hapticEnabled = checked }
 
+        b.rgHaptic.setOnCheckedChangeListener { _, checkedId ->
+            prefs.hapticLevel = when (checkedId) {
+                b.rbHapOff.id -> 0
+                b.rbHapMed.id -> 2
+                b.rbHapStrong.id -> 3
+                else -> 1
+            }
+        }
         b.rgKeyHeight.setOnCheckedChangeListener { _, checkedId ->
             prefs.keyHeightLevel = when (checkedId) {
                 b.rbCompact.id -> 0
@@ -307,7 +397,7 @@ class MainActivity : AppCompatActivity() {
 
         b.btnExportJson.setOnClickListener {
             val json = db.exportToJson()
-            copyToClipboard("WijeFlow Backup", json)
+            copyToClipboard("DBord Backup", json)
             Toast.makeText(this, "Backup JSON copied to clipboard ✓", Toast.LENGTH_SHORT).show()
         }
 

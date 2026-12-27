@@ -1,4 +1,4 @@
-name: Build WijeFlow Pro APK
+name: Build DBord APK
 
 on:
   push:
@@ -33,11 +33,11 @@ jobs:
         run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/WijeFlow-Pro-v1.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/DBord-v1.4.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: WijeFlow-Pro-v1.2-APK
-          path: app/build/outputs/apk/debug/WijeFlow-Pro-v1.2.apk
+          name: DBord-v1.4-APK
+          path: app/build/outputs/apk/debug/DBord-v1.4.apk
           retention-days: 30

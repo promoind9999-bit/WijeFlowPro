@@ -13,10 +13,67 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="WijeFlow Pro v1.2 Settings"
+            android:text="DBord Settings"
             android:textColor="@color/wf_text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
+
+        <!-- Live Mini Keyboard Preview Card -->
+        <LinearLayout
+            android:id="@+id/previewCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <TextView
+                android:id="@+id/previewNumRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:letterSpacing="0.18"
+                android:paddingBottom="4dp"
+                android:text="1 2 3 4 5 6 7 8 9 0"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/previewRow1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:letterSpacing="0.14"
+                android:text="අ  ර  එ  හ  ම  ස  ද  ච"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/previewSpace"
+                    android:layout_width="0dp"
+                    android:layout_height="26dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="සිංහල"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/previewEnter"
+                    android:layout_width="46dp"
+                    android:layout_height="26dp"
+                    android:gravity="center"
+                    android:text="↵"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -114,17 +171,24 @@
         </RadioGroup>
 
         <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swAutoSend"
+            android:id="@+id/swNumberRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:text="Top Number Row (1–0)"
+            android:textColor="@color/wf_text_primary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swAutoSend"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:text="WhatsApp One-Touch Auto-Send"
             android:textColor="@color/wf_text_primary" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
+            android:layout_marginBottom="4dp"
             android:text="WhatsApp Settings → Chats → 'Enter is send' ON කරලා තිබ්බම 1 tap එකෙන්ම send වෙනවා."
             android:textColor="@color/wf_text_muted"
             android:textSize="11.5sp" />
@@ -150,17 +214,62 @@
             android:text="Double-Space Inserts Period (. )"
             android:textColor="@color/wf_text_primary" />
 
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/swHaptic"
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Haptic Feedback Strength"
+            android:textColor="@color/wf_text_secondary"
+            android:textSize="12.5sp" />
+
+        <RadioGroup
+            android:id="@+id/rgHaptic"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Tactile Vibration on Key Tap"
-            android:textColor="@color/wf_text_primary" />
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbHapOff"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Off"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbHapCrisp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Crisp"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbHapMed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Med"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbHapStrong"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Strong"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+        </RadioGroup>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:text="Key Height"
             android:textColor="@color/wf_text_secondary"
             android:textSize="12.5sp" />
@@ -310,6 +419,32 @@
                 android:textColor="#071310"
                 android:textSize="12.5sp"
                 app:cornerRadius="12dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="10dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.06"
+                android:text="DBord  •  v1.4"
+                android:textColor="@color/wf_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Developed by Dananjaya Senarathne"
+                android:textColor="@color/wf_text_muted"
+                android:textSize="11.5sp" />
         </LinearLayout>
 
     </LinearLayout>

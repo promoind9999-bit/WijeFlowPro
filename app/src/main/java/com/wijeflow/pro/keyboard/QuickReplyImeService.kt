@@ -8,8 +8,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.inputmethod.ExtractedTextRequest
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -72,6 +77,13 @@ class QuickReplyImeService : InputMethodService() {
     private lateinit var toolbarLayout: LinearLayout
     private lateinit var toolbarDivider: View
     private lateinit var contentContainer: LinearLayout
+    private var keyRowsWrapper: LinearLayout? = null
+    private var vibrator: Vibrator? = null
+    // Cached drawables per theme to eliminate allocation overhead during fast rolling typing
+    private var cachedPressedKeyBg: GradientDrawable? = null
+    private var cachedSpaceBg: GradientDrawable? = null
+    private var cachedSpacePressedBg: GradientDrawable? = null
+    private var cachedEnterBg: GradientDrawable? = null
 
     private var popupWindow: PopupWindow? = null
     private var previewPopup: PopupWindow? = null
@@ -137,6 +149,12 @@ class QuickReplyImeService : InputMethodService() {
         prefs = AppPrefs(this)
         db = QuickReplyDatabase(this)
         predictor = WordPredictor(this)
+        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
         kbMode = if (prefs.lastLanguage == "en") KbMode.ENGLISH else KbMode.SINHALA
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
@@ -348,6 +366,10 @@ class QuickReplyImeService : InputMethodService() {
         rootLayout.setPadding(0, 0, 0, dp(6) + extraBottomPaddingPx())
         toolbarLayout.setBackgroundColor(barColor())
         toolbarDivider.setBackgroundColor(dividerColor())
+        cachedPressedKeyBg = roundedDrawable(pressedKeyColor(), 10f)
+        cachedSpaceBg = roundedDrawable(spaceColor(), 10f)
+        cachedSpacePressedBg = roundedDrawable(pressedKeyColor(), 10f)
+        cachedEnterBg = roundedDrawable(accentColor(), 26f)
 
         // Detach mainColumn cleanly before re-attaching inside oneHandRow
         (mainColumn.parent as? ViewGroup)?.removeView(mainColumn)
@@ -398,7 +420,9 @@ class QuickReplyImeService : InputMethodService() {
 
     // ---------- Toolbar (with Smart Suggestions & OTP Auto-Chip) ----------
     private fun renderToolbar() {
+        toolbarLayout.alpha = 0.72f
         toolbarLayout.removeAllViews()
+        toolbarLayout.animate().alpha(1f).setDuration(95).start()
 
         // 1. Show OTP chip if freshly copied
         val otp = detectedOtp
@@ -662,15 +686,29 @@ class QuickReplyImeService : InputMethodService() {
             KbMode.SYMBOLS_2 -> WijesekeraLayout.symbolsPage2
         }
 
+        val rowsWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        keyRowsWrapper = rowsWrap
+
+        // Optional Top Number Row (1–0)
+        if (prefs.numberRowEnabled && (kbMode == KbMode.SINHALA || kbMode == KbMode.ENGLISH)) {
+            rowsWrap.addView(buildNumberRow())
+        }
+
         // Row 1
-        contentContainer.addView(buildKeyRow(rows[0], kh, topGapDp = 2))
+        rowsWrap.addView(buildKeyRow(rows[0], kh, topGapDp = 2))
 
         // Row 2
         val row2 = buildKeyRow(rows[1], kh, topGapDp = 3)
         if (kbMode == KbMode.ENGLISH) {
             row2.setPadding(dp(16), 0, dp(16), 0)
         }
-        contentContainer.addView(row2)
+        rowsWrap.addView(row2)
 
         // Row 3 (Shift/PageToggle + Keys + Backspace)
         val row3 = LinearLayout(this).apply {
@@ -718,7 +756,8 @@ class QuickReplyImeService : InputMethodService() {
         }
 
         row3.addView(buildBackspaceKey(1.35f, kh))
-        contentContainer.addView(row3)
+        rowsWrap.addView(row3)
+        contentContainer.addView(rowsWrap)
 
         // Bottom Row
         val bottomRow = LinearLayout(this).apply {
@@ -773,6 +812,53 @@ class QuickReplyImeService : InputMethodService() {
         contentContainer.addView(bottomRow)
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildNumberRow(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(2)
+            }
+        }
+        val digits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        digits.forEach { d ->
+            val tv = TextView(this).apply {
+                text = d
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                setTextColor(hintColor())
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                layoutParams = LinearLayout.LayoutParams(0, dp(33), 1f)
+            }
+            tv.setOnTouchListener { v, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.background = roundedDrawable(pressedKeyColor(), 8f)
+                        (v as TextView).setTextColor(textColor())
+                        haptic(v)
+                        false
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.background = null
+                        (v as TextView).setTextColor(hintColor())
+                        false
+                    }
+                    else -> false
+                }
+            }
+            tv.setOnClickListener {
+                currentInputConnection?.commitText(d, 1)
+            }
+            row.addView(tv)
+        }
+        return row
+    }
+
     private fun buildKeyRow(keys: List<String>, heightPx: Int, topGapDp: Int): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -805,10 +891,7 @@ class QuickReplyImeService : InputMethodService() {
         val vecRes = if (kbMode == KbMode.SINHALA) sinhalaVectorMap[label] else null
 
         val container = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
-                marginStart = dp(1)
-                marginEnd = dp(1)
-            }
+            layoutParams = LinearLayout.LayoutParams(0, heightPx, weight)
             background = null
         }
 
@@ -875,8 +958,8 @@ class QuickReplyImeService : InputMethodService() {
         container.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    v.background = roundedDrawable(pressedKeyColor(), 10f)
-                    v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(42).start()
+                    v.background = cachedPressedKeyBg ?: roundedDrawable(pressedKeyColor(), 10f)
+                    v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(32).start()
                     haptic(v)
                     if (prefs.keyPreviewEnabled && label != "," && label != ".") {
                         showKeyPreview(v, label, vecRes)
@@ -885,7 +968,7 @@ class QuickReplyImeService : InputMethodService() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.background = null
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(55).start()
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(45).start()
                     handler.removeCallbacks(dismissPreviewRunnable)
                     handler.postDelayed(dismissPreviewRunnable, 55L)
                     false
@@ -1056,7 +1139,7 @@ class QuickReplyImeService : InputMethodService() {
                     downX = event.x
                     lastStepX = event.x
                     scrubbing = false
-                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    v.background = cachedPressedKeyBg ?: roundedDrawable(pressedKeyColor(), 10f)
                     haptic(v)
                     true
                 }
@@ -1064,6 +1147,9 @@ class QuickReplyImeService : InputMethodService() {
                     val dxTotal = event.x - downX
                     if (!scrubbing && abs(dxTotal) > dp(14)) {
                         scrubbing = true
+                        keyRowsWrapper?.animate()?.alpha(0.28f)?.setDuration(90)?.start()
+                        tv.text = "◀   Trackpad   ▶"
+                        tv.setTextColor(accentColor())
                     }
                     if (scrubbing) {
                         val delta = event.x - lastStepX
@@ -1081,8 +1167,12 @@ class QuickReplyImeService : InputMethodService() {
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.background = roundedDrawable(spaceColor(), 10f)
-                    if (!scrubbing && event.action == MotionEvent.ACTION_UP) {
+                    v.background = cachedSpaceBg ?: roundedDrawable(spaceColor(), 10f)
+                    if (scrubbing) {
+                        keyRowsWrapper?.animate()?.alpha(1f)?.setDuration(100)?.start()
+                        tv.text = label
+                        tv.setTextColor(hintColor())
+                    } else if (event.action == MotionEvent.ACTION_UP) {
                         handleSpaceTap()
                     }
                     scrubbing = false
@@ -1131,7 +1221,7 @@ class QuickReplyImeService : InputMethodService() {
         tv.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    v.background = cachedPressedKeyBg ?: roundedDrawable(pressedKeyColor(), 10f)
                     haptic(v)
                     false
                 }
@@ -1163,7 +1253,7 @@ class QuickReplyImeService : InputMethodService() {
         iv.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    v.background = cachedPressedKeyBg ?: roundedDrawable(pressedKeyColor(), 10f)
                     haptic(v)
                     false
                 }
@@ -1194,36 +1284,55 @@ class QuickReplyImeService : InputMethodService() {
         }
 
         var downX = 0f
-        var swipedWord = false
-        var lastWordX = 0f
+        var swipeMode = false
+        var selectedWordCount = 0
+        var anchorSelEnd = -1
+        var beforeSnapshot = ""
 
         iv.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
-                    lastWordX = event.x
-                    swipedWord = false
-                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    swipeMode = false
+                    selectedWordCount = 0
+                    anchorSelEnd = -1
+                    beforeSnapshot = ""
+                    v.background = cachedPressedKeyBg ?: roundedDrawable(pressedKeyColor(), 10f)
                     haptic(v)
-                    currentInputConnection?.let {
-                        engine.backspace(it)
-                        updateSuggestionsFromCursor()
-                    }
                     isBackspaceHeld = true
-                    handler.postDelayed(repeatBackspaceRunnable, 360L)
+                    handler.postDelayed(repeatBackspaceRunnable, 340L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.x - downX
-                    if (dx < -dp(26)) {
+                    if (!swipeMode && dx < -dp(20)) {
+                        swipeMode = true
                         isBackspaceHeld = false
                         handler.removeCallbacks(repeatBackspaceRunnable)
-                        if (!swipedWord || (lastWordX - event.x) > dp(28)) {
-                            swipedWord = true
-                            lastWordX = event.x
-                            currentInputConnection?.let {
-                                engine.deleteWord(it)
-                                updateSuggestionsFromCursor()
+                        val ic = currentInputConnection
+                        if (ic != null) {
+                            val ext = try { ic.getExtractedText(ExtractedTextRequest(), 0) } catch (_: Exception) { null }
+                            if (ext != null && ext.text != null) {
+                                anchorSelEnd = (ext.startOffset + ext.selectionEnd).coerceAtLeast(0)
+                                beforeSnapshot = ext.text.subSequence(0, ext.selectionEnd.coerceIn(0, ext.text.length)).toString()
+                            }
+                        }
+                        v.background = roundedDrawable(Color.argb(65, 255, 90, 103), 10f)
+                        (v as ImageView).setColorFilter(Color.parseColor("#FF5A67"))
+                    }
+                    if (swipeMode) {
+                        val targetWords = ((-dx - dp(12)) / dp(28)).toInt().coerceAtLeast(0)
+                        if (targetWords != selectedWordCount) {
+                            selectedWordCount = targetWords
+                            val ic = currentInputConnection
+                            if (ic != null && anchorSelEnd >= 0) {
+                                var pos = beforeSnapshot.length
+                                repeat(selectedWordCount) {
+                                    while (pos > 0 && beforeSnapshot[pos - 1].isWhitespace()) pos--
+                                    while (pos > 0 && !beforeSnapshot[pos - 1].isWhitespace()) pos--
+                                }
+                                val startAbs = (anchorSelEnd - (beforeSnapshot.length - pos)).coerceAtLeast(0)
+                                ic.setSelection(startAbs, anchorSelEnd)
                             }
                             haptic(v)
                         }
@@ -1232,9 +1341,29 @@ class QuickReplyImeService : InputMethodService() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.background = null
+                    (v as ImageView).setColorFilter(textColor())
                     isBackspaceHeld = false
                     handler.removeCallbacks(repeatBackspaceRunnable)
-                    swipedWord = false
+                    val ic = currentInputConnection
+                    if (ic != null) {
+                        if (swipeMode) {
+                            if (event.action == MotionEvent.ACTION_UP && selectedWordCount > 0) {
+                                val sel = ic.getSelectedText(0)
+                                if (!sel.isNullOrEmpty()) {
+                                    ic.commitText("", 1)
+                                } else {
+                                    repeat(selectedWordCount) { engine.deleteWord(ic) }
+                                }
+                            } else if (anchorSelEnd >= 0) {
+                                ic.setSelection(anchorSelEnd, anchorSelEnd)
+                            }
+                        } else if (event.action == MotionEvent.ACTION_UP) {
+                            engine.backspace(ic)
+                        }
+                        updateSuggestionsFromCursor()
+                    }
+                    swipeMode = false
+                    selectedWordCount = 0
                     true
                 }
                 else -> false
@@ -1254,7 +1383,7 @@ class QuickReplyImeService : InputMethodService() {
                 marginStart = dp(4)
                 marginEnd = dp(4)
             }
-            background = roundedDrawable(accentColor(), 26f)
+            background = cachedEnterBg ?: roundedDrawable(accentColor(), 26f)
         }
         iv.setOnTouchListener { v, event ->
             when (event.action) {
@@ -1266,7 +1395,7 @@ class QuickReplyImeService : InputMethodService() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.alpha = 1f
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(55).start()
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(45).start()
                     false
                 }
                 else -> false
@@ -1530,14 +1659,22 @@ class QuickReplyImeService : InputMethodService() {
     private fun renderEmojiPanel() {
         val panelHeight = (keyHeightPx() * 4) + dp(12)
 
-        val tabBar = LinearLayout(this).apply {
+        val tabRowOuter = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(36)
+                dp(38)
             )
             setPadding(dp(4), dp(2), dp(4), dp(2))
+        }
+        val tabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+        }
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
 
         val tabs = mutableListOf(Triple("recents", "🕒", prefs.getRecentEmojis()))
@@ -1556,9 +1693,9 @@ class QuickReplyImeService : InputMethodService() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
                 gravity = Gravity.CENTER
                 alpha = if (selected) 1f else 0.55f
-                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
-                    marginStart = dp(2)
-                    marginEnd = dp(2)
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(32)).apply {
+                    marginStart = dp(1)
+                    marginEnd = dp(1)
                 }
                 background = roundedDrawable(if (selected) activeTabBg() else Color.TRANSPARENT, 8f)
                 setOnClickListener {
@@ -1582,9 +1719,11 @@ class QuickReplyImeService : InputMethodService() {
                 currentInputConnection?.let { ic -> engine.backspace(ic) }
             }
         }
-        tabBar.addView(bsBtn)
+        tabScroll.addView(tabBar)
+        tabRowOuter.addView(tabScroll)
+        tabRowOuter.addView(bsBtn)
 
-        contentContainer.addView(tabBar)
+        contentContainer.addView(tabRowOuter)
 
         val selectedList = tabs.firstOrNull { it.first == activeEmojiTab }?.third.orEmpty()
         val scroll = ScrollView(this).apply {
@@ -1620,9 +1759,22 @@ class QuickReplyImeService : InputMethodService() {
     }
 
     private fun haptic(view: View) {
-        if (prefs.hapticEnabled) {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        val level = prefs.hapticLevel
+        if (level <= 0) return
+        val durationMs = when (level) {
+            1 -> 6L
+            2 -> 12L
+            else -> 18L
         }
+        val vib = vibrator
+        if (vib != null && vib.hasVibrator() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                vib.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+                return
+            } catch (_: Exception) {
+            }
+        }
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
     private fun roundedDrawable(fillColor: Int, radiusDp: Float, strokeColor: Int = Color.TRANSPARENT): GradientDrawable {

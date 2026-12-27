@@ -33,8 +33,22 @@ class AppPrefs(context: Context) {
         set(value) = prefs.edit().putString("accent_theme", value).apply()
 
     var hapticEnabled: Boolean
-        get() = prefs.getBoolean("haptic_enabled", true)
-        set(value) = prefs.edit().putBoolean("haptic_enabled", value).apply()
+        get() = hapticLevel > 0
+        set(value) {
+            hapticLevel = if (value) 1 else 0
+        }
+
+    // 0 = Off, 1 = Crisp (6ms), 2 = Medium (12ms), 3 = Strong (18ms)
+    var hapticLevel: Int
+        get() = prefs.getInt("haptic_level", if (prefs.getBoolean("haptic_enabled", true)) 1 else 0)
+        set(value) = prefs.edit()
+            .putInt("haptic_level", value.coerceIn(0, 3))
+            .putBoolean("haptic_enabled", value > 0)
+            .apply()
+
+    var numberRowEnabled: Boolean
+        get() = prefs.getBoolean("number_row_enabled", false)
+        set(value) = prefs.edit().putBoolean("number_row_enabled", value).apply()
 
     var keyPreviewEnabled: Boolean
         get() = prefs.getBoolean("key_preview_enabled", true)
@@ -107,7 +121,7 @@ class AppPrefs(context: Context) {
         val current = getRecentEmojis().toMutableList()
         current.remove(emoji)
         current.add(0, emoji)
-        val trimmed = current.take(32)
+        val trimmed = current.take(40)
         val arr = JSONArray()
         trimmed.forEach { arr.put(it) }
         prefs.edit().putString("recent_emojis", arr.toString()).apply()
