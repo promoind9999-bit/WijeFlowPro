@@ -11,6 +11,10 @@ import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import android.widget.FrameLayout
+import android.text.style.ForegroundColorSpan
+import android.text.Spanned
+import android.text.SpannableString
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -395,11 +399,28 @@ class QuickReplyImeService : InputMethodService() {
         return row
     }
 
+    private val standaloneVowelMarks = setOf(
+        "ු", "ූ", "ැ", "ෑ", "්", "ි", "ී", "ා", "ෙ", "ේ", "ෛ", "ො", "ෝ", "ෞ", "ෘ", "ෟ", "ං", "ඃ", "්‍ර", "්‍ය"
+    )
+
+    private fun cleanSinhalaLabel(label: String): CharSequence {
+        if (label in standaloneVowelMarks) {
+            val sp = SpannableString("\u25CC$label")
+            sp.setSpan(
+                ForegroundColorSpan(Color.TRANSPARENT),
+                0,
+                1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            return sp
+        }
+        return label
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun buildCharKey(label: String, hint: String?, weight: Float, heightPx: Int): View {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+        val isVowelMark = label in standaloneVowelMarks
+        val container = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
                 marginStart = dp(2)
                 marginEnd = dp(2)
@@ -407,26 +428,36 @@ class QuickReplyImeService : InputMethodService() {
             background = roundedDrawable(keyColor(), 9f)
         }
 
-        if (!hint.isNullOrEmpty()) {
-            val hintView = TextView(this).apply {
-                text = hint
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
-                setTextColor(hintColor())
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setPadding(0, dp(2), 0, 0)
-            }
-            container.addView(hintView)
-        }
-
         val tv = TextView(this).apply {
-            text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kbMode == KbMode.SINHALA) 18.5f else 19f)
+            text = if (kbMode == KbMode.SINHALA) cleanSinhalaLabel(label) else label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kbMode == KbMode.SINHALA) (if (isVowelMark) 22f else 19f) else 19f)
             setTextColor(textColor())
             gravity = Gravity.CENTER
             includeFontPadding = false
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER
+            )
         }
         container.addView(tv)
+
+        if (!hint.isNullOrEmpty()) {
+            val hintView = TextView(this).apply {
+                text = cleanSinhalaLabel(hint)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                setTextColor(hintColor())
+                gravity = Gravity.END or Gravity.TOP
+                includeFontPadding = false
+                setPadding(0, dp(3), dp(5), 0)
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.END or Gravity.TOP
+                )
+            }
+            container.addView(hintView)
+        }
 
         container.setOnTouchListener { v, event ->
             when (event.action) {
