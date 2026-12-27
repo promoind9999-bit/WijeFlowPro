@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand & Accents -->
+    <color name="wf_emerald">#00C49A</color>
+    <color name="wf_emerald_dark">#009B7A</color>
+    <color name="wf_emerald_soft">#1A00C49A</color>
+    <color name="wf_amber">#FFB020</color>
+    <color name="wf_red">#FF5A67</color>
+
+    <!-- App Obsidian Dark Palette -->
+    <color name="wf_bg">#0C0E13</color>
+    <color name="wf_surface">#141821</color>
+    <color name="wf_surface_elevated">#1C222E</color>
+    <color name="wf_stroke">#262E3D</color>
+    <color name="wf_text_primary">#F4F6FA</color>
+    <color name="wf_text_secondary">#9AA3B5</color>
+    <color name="wf_text_muted">#687285</color>
+
+    <!-- Keyboard Dark Theme -->
+    <color name="kb_dark_bg">#0E1117</color>
+    <color name="kb_dark_bar">#151923</color>
+    <color name="kb_dark_key">#1E2430</color>
+    <color name="kb_dark_key_special">#171C26</color>
+    <color name="kb_dark_key_pressed">#2F394D</color>
+    <color name="kb_dark_text">#F3F6FC</color>
+    <color name="kb_dark_hint">#7F8A9F</color>
+
+    <!-- Keyboard Light Theme -->
+    <color name="kb_light_bg">#E9EDF4</color>
+    <color name="kb_light_bar">#F6F8FC</color>
+    <color name="kb_light_key">#FFFFFF</color>
+    <color name="kb_light_key_special">#D8E0EC</color>
+    <color name="kb_light_key_pressed">#C5D1E2</color>
+    <color name="kb_light_text">#151923</color>
+    <color name="kb_light_hint">#6C7689</color>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WijeFlow Pro</string>
+    <string name="ime_name">WijeFlow Pro (Wijesekera)</string>
+    <string name="subtype_sinhala">සිංහල (Wijesekera)</string>
+    <string name="subtype_english">English (US)</string>
+    <string name="search_hint">Quick replies සොයන්න...</string>
+    <string name="new_reply">New Reply</string>
+</resources>

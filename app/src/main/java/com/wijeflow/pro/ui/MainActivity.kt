@@ -1,0 +1,291 @@
+package com.wijeflow.pro.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.wijeflow.pro.R
+import com.wijeflow.pro.data.AppPrefs
+import com.wijeflow.pro.data.QuickReply
+import com.wijeflow.pro.data.QuickReplyDatabase
+import com.wijeflow.pro.databinding.ActivityMainBinding
+import com.wijeflow.pro.databinding.DialogReplyEditorBinding
+import com.wijeflow.pro.databinding.DialogSettingsBinding
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var prefs: AppPrefs
+    private lateinit var db: QuickReplyDatabase
+    private lateinit var adapter: QuickReplyAdapter
+
+    private var selectedCategory = "All"
+    private var searchQuery = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        prefs = AppPrefs(this)
+        db = QuickReplyDatabase(this)
+
+        adapter = QuickReplyAdapter(
+            onPin = { item ->
+                db.togglePin(item.id, !item.isPinned)
+                refreshReplies()
+            },
+            onCopy = { item ->
+                copyToClipboard("WijeFlow Reply", item.body)
+                Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+            },
+            onEdit = { item -> showReplyEditor(item) },
+            onDelete = { item ->
+                AlertDialog.Builder(this)
+                    .setTitle("Delete Quick Reply?")
+                    .setMessage("\"${item.title}\" remove කරන්නද?")
+                    .setPositiveButton("Delete") { _, _ ->
+                        db.delete(item.id)
+                        refreshReplies()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        )
+
+        binding.rvReplies.layoutManager = LinearLayoutManager(this)
+        binding.rvReplies.adapter = adapter
+
+        binding.btnEnableKb.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+
+        binding.btnSelectKb.setOnClickListener {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showInputMethodPicker()
+        }
+
+        binding.btnBackupMenu.setOnClickListener { showSettingsSheet() }
+        binding.fabAdd.setOnClickListener { showReplyEditor(null) }
+
+        binding.etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery = s?.toString() ?: ""
+                refreshReplies()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
+        renderCategories()
+        refreshReplies()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateKeyboardStatus()
+        renderCategories()
+        refreshReplies()
+    }
+
+    private fun updateKeyboardStatus() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        val isEnabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val defaultIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        val isSelected = defaultIme.startsWith(packageName)
+
+        when {
+            isSelected -> {
+                binding.tvStatusTitle.text = "WijeFlow Pro Active ✓"
+                binding.tvStatusTitle.setTextColor(ContextCompat.getColor(this, R.color.wf_emerald))
+                binding.tvStatusSubtitle.text = "WhatsApp එකේ ⚡ icon එකෙන් one-touch replies යවන්න."
+            }
+            isEnabled -> {
+                binding.tvStatusTitle.text = "Enabled — Ready to Select"
+                binding.tvStatusTitle.setTextColor(ContextCompat.getColor(this, R.color.wf_amber))
+                binding.tvStatusSubtitle.text = "Tap '2. Select Keyboard' to make WijeFlow Pro active."
+            }
+            else -> {
+                binding.tvStatusTitle.text = "Setup WijeFlow Pro"
+                binding.tvStatusTitle.setTextColor(ContextCompat.getColor(this, R.color.wf_text_primary))
+                binding.tvStatusSubtitle.text = "Tap '1. Enable' and switch ON WijeFlow Pro."
+            }
+        }
+    }
+
+    private fun renderCategories() {
+        binding.categoryChipsContainer.removeAllViews()
+        val categories = mutableListOf("All", "Pinned")
+        categories.addAll(db.getCategories())
+
+        categories.forEach { cat ->
+            val selected = selectedCategory == cat
+            val chip = TextView(this).apply {
+                text = if (cat == "Pinned") "📌 Pinned" else cat
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(
+                    if (selected) Color.parseColor("#071310")
+                    else ContextCompat.getColor(this@MainActivity, R.color.wf_text_secondary)
+                )
+                setPadding(dp(14), dp(7), dp(14), dp(7))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(20).toFloat()
+                    setColor(
+                        if (selected) ContextCompat.getColor(this@MainActivity, R.color.wf_emerald)
+                        else ContextCompat.getColor(this@MainActivity, R.color.wf_surface)
+                    )
+                    if (!selected) {
+                        setStroke(dp(1), ContextCompat.getColor(this@MainActivity, R.color.wf_stroke))
+                    }
+                }
+                setOnClickListener {
+                    selectedCategory = cat
+                    renderCategories()
+                    refreshReplies()
+                }
+            }
+            binding.categoryChipsContainer.addView(chip)
+        }
+    }
+
+    private fun refreshReplies() {
+        val list = db.getAll(query = searchQuery, category = selectedCategory)
+        adapter.submitList(list)
+        binding.tvReplyCount.text = "${list.size} replies"
+        binding.tvEmptyState.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun showReplyEditor(existing: QuickReply?) {
+        val dialog = BottomSheetDialog(this, R.style.Theme_WijeFlowPro_BottomSheet)
+        val b = DialogReplyEditorBinding.inflate(layoutInflater)
+        dialog.setContentView(b.root)
+
+        if (existing != null) {
+            b.tvDialogTitle.text = "Edit Quick Reply"
+            b.etTitle.setText(existing.title)
+            b.etCategory.setText(existing.category)
+            b.etBody.setText(existing.body)
+            b.swPinned.isChecked = existing.isPinned
+        } else {
+            b.etCategory.setText(
+                if (selectedCategory == "All" || selectedCategory == "Pinned") "General"
+                else selectedCategory
+            )
+        }
+
+        b.btnSaveReply.setOnClickListener {
+            val title = b.etTitle.text?.toString()?.trim().orEmpty()
+            val body = b.etBody.text?.toString()?.trim().orEmpty()
+            val category = b.etCategory.text?.toString()?.trim().orEmpty().ifEmpty { "General" }
+
+            if (title.isEmpty() || body.isEmpty()) {
+                Toast.makeText(this, "Title සහ Message දෙකම ලියන්න", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            db.addOrUpdate(
+                QuickReply(
+                    id = existing?.id ?: 0L,
+                    title = title,
+                    body = body,
+                    category = category,
+                    isPinned = b.swPinned.isChecked
+                )
+            )
+            dialog.dismiss()
+            renderCategories()
+            refreshReplies()
+        }
+
+        dialog.show()
+    }
+
+    private fun showSettingsSheet() {
+        val dialog = BottomSheetDialog(this, R.style.Theme_WijeFlowPro_BottomSheet)
+        val b = DialogSettingsBinding.inflate(layoutInflater)
+        dialog.setContentView(b.root)
+
+        b.swAutoSend.isChecked = prefs.autoSendWhatsApp
+        b.swDarkTheme.isChecked = prefs.darkKeyboardTheme
+        b.swHaptic.isChecked = prefs.hapticEnabled
+
+        when (prefs.keyHeightLevel) {
+            0 -> b.rbCompact.isChecked = true
+            2 -> b.rbTall.isChecked = true
+            else -> b.rbStandard.isChecked = true
+        }
+
+        b.swAutoSend.setOnCheckedChangeListener { _, checked -> prefs.autoSendWhatsApp = checked }
+        b.swDarkTheme.setOnCheckedChangeListener { _, checked -> prefs.darkKeyboardTheme = checked }
+        b.swHaptic.setOnCheckedChangeListener { _, checked -> prefs.hapticEnabled = checked }
+
+        b.rgKeyHeight.setOnCheckedChangeListener { _, checkedId ->
+            prefs.keyHeightLevel = when (checkedId) {
+                b.rbCompact.id -> 0
+                b.rbTall.id -> 2
+                else -> 1
+            }
+        }
+
+        b.btnExportJson.setOnClickListener {
+            val json = db.exportToJson()
+            copyToClipboard("WijeFlow Backup", json)
+            Toast.makeText(this, "Backup JSON copied to clipboard ✓", Toast.LENGTH_SHORT).show()
+        }
+
+        b.btnImportJson.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clipText = cm.primaryClip?.getItemAt(0)?.text?.toString()
+            if (clipText.isNullOrBlank()) {
+                Toast.makeText(this, "Clipboard එකේ JSON නෑ", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            try {
+                val count = db.importFromJson(clipText)
+                Toast.makeText(this, "$count replies imported ✓", Toast.LENGTH_SHORT).show()
+                renderCategories()
+                refreshReplies()
+                dialog.dismiss()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Invalid JSON format", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        dialog.show()
+    }
+
+    private fun copyToClipboard(label: String, text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    private fun dp(value: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP,
+        value.toFloat(),
+        resources.displayMetrics
+    ).toInt()
+}

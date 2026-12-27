@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WijeFlowPro" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/wf_emerald</item>
+        <item name="colorOnPrimary">#071310</item>
+        <item name="colorSecondary">@color/wf_emerald</item>
+        <item name="android:windowBackground">@color/wf_bg</item>
+        <item name="android:statusBarColor">@color/wf_bg</item>
+        <item name="android:navigationBarColor">@color/wf_bg</item>
+        <item name="colorSurface">@color/wf_surface</item>
+        <item name="colorOnSurface">@color/wf_text_primary</item>
+    </style>
+
+    <style name="Theme.WijeFlowPro.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.WijeFlowPro.BottomSheet</item>
+    </style>
+
+    <style name="Widget.WijeFlowPro.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@color/wf_surface</item>
+    </style>
+</resources>

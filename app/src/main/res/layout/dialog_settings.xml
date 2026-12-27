@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Keyboard Settings &amp; Backup"
+        android:textColor="@color/wf_text_primary"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swAutoSend"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="WhatsApp One-Touch Auto-Send"
+        android:textColor="@color/wf_text_primary" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="WhatsApp Settings → Chats → 'Enter is send' ON කරලා තිබ්බම 1 tap එකෙන්ම send වෙනවා."
+        android:textColor="@color/wf_text_muted"
+        android:textSize="11.5sp"
+        android:layout_marginBottom="10dp" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swDarkTheme"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Obsidian Dark Keyboard Theme"
+        android:textColor="@color/wf_text_primary" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/swHaptic"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Tactile Vibration on Key Tap"
+        android:textColor="@color/wf_text_primary" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Key Height"
+        android:textColor="@color/wf_text_secondary"
+        android:textSize="12.5sp"
+        android:layout_marginTop="10dp" />
+
+    <RadioGroup
+        android:id="@+id/rgKeyHeight"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="4dp">
+
+        <RadioButton
+            android:id="@+id/rbCompact"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Compact"
+            android:textColor="@color/wf_text_primary" />
+
+        <RadioButton
+            android:id="@+id/rbStandard"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Standard"
+            android:textColor="@color/wf_text_primary" />
+
+        <RadioButton
+            android:id="@+id/rbTall"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Tall"
+            android:textColor="@color/wf_text_primary" />
+    </RadioGroup>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="16dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnExportJson"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Copy Backup JSON"
+            android:textAllCaps="false"
+            android:textSize="12.5sp"
+            android:textColor="@color/wf_text_primary"
+            android:backgroundTint="@color/wf_surface_elevated"
+            app:strokeColor="@color/wf_stroke"
+            app:strokeWidth="1dp"
+            app:cornerRadius="12dp"
+            android:layout_marginEnd="6dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnImportJson"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Import JSON"
+            android:textAllCaps="false"
+            android:textSize="12.5sp"
+            android:textColor="#071310"
+            android:backgroundTint="@color/wf_emerald"
+            app:cornerRadius="12dp"
+            android:layout_marginStart="6dp" />
+    </LinearLayout>
+
+</LinearLayout>
