@@ -1,122 +1,316 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="20dp">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Keyboard Settings &amp; Backup"
-        android:textColor="@color/wf_text_primary"
-        android:textSize="18sp"
-        android:textStyle="bold" />
-
-    <com.google.android.material.materialswitch.MaterialSwitch
-        android:id="@+id/swAutoSend"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:text="WhatsApp One-Touch Auto-Send"
-        android:textColor="@color/wf_text_primary" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="WhatsApp Settings → Chats → 'Enter is send' ON කරලා තිබ්බම 1 tap එකෙන්ම send වෙනවා."
-        android:textColor="@color/wf_text_muted"
-        android:textSize="11.5sp"
-        android:layout_marginBottom="10dp" />
-
-    <com.google.android.material.materialswitch.MaterialSwitch
-        android:id="@+id/swDarkTheme"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Obsidian Dark Keyboard Theme"
-        android:textColor="@color/wf_text_primary" />
-
-    <com.google.android.material.materialswitch.MaterialSwitch
-        android:id="@+id/swHaptic"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Tactile Vibration on Key Tap"
-        android:textColor="@color/wf_text_primary" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Key Height"
-        android:textColor="@color/wf_text_secondary"
-        android:textSize="12.5sp"
-        android:layout_marginTop="10dp" />
-
-    <RadioGroup
-        android:id="@+id/rgKeyHeight"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="4dp">
-
-        <RadioButton
-            android:id="@+id/rbCompact"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Compact"
-            android:textColor="@color/wf_text_primary" />
-
-        <RadioButton
-            android:id="@+id/rbStandard"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Standard"
-            android:textColor="@color/wf_text_primary" />
-
-        <RadioButton
-            android:id="@+id/rbTall"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Tall"
-            android:textColor="@color/wf_text_primary" />
-    </RadioGroup>
+    android:layout_height="wrap_content">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="16dp">
+        android:orientation="vertical"
+        android:padding="20dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnExportJson"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:text="Copy Backup JSON"
-            android:textAllCaps="false"
-            android:textSize="12.5sp"
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="WijeFlow Pro v1.2 Settings"
             android:textColor="@color/wf_text_primary"
-            android:backgroundTint="@color/wf_surface_elevated"
-            app:strokeColor="@color/wf_stroke"
-            app:strokeWidth="1dp"
-            app:cornerRadius="12dp"
-            android:layout_marginEnd="6dp" />
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnImportJson"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:text="Import JSON"
-            android:textAllCaps="false"
-            android:textSize="12.5sp"
-            android:textColor="#071310"
-            android:backgroundTint="@color/wf_emerald"
-            app:cornerRadius="12dp"
-            android:layout_marginStart="6dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Keyboard Theme"
+            android:textColor="@color/wf_text_secondary"
+            android:textSize="12.5sp" />
+
+        <RadioGroup
+            android:id="@+id/rgTheme"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbThemeGraphite"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Graphite"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="13sp" />
+
+            <RadioButton
+                android:id="@+id/rbThemeOled"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="OLED Black"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="13sp" />
+
+            <RadioButton
+                android:id="@+id/rbThemeLight"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Light"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="13sp" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Accent Color"
+            android:textColor="@color/wf_text_secondary"
+            android:textSize="12.5sp" />
+
+        <RadioGroup
+            android:id="@+id/rgAccent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbAccentTeal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Teal"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbAccentEmerald"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Emerald"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbAccentAmber"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Amber"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbAccentMono"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Mono"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp" />
+        </RadioGroup>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swAutoSend"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="WhatsApp One-Touch Auto-Send"
+            android:textColor="@color/wf_text_primary" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text="WhatsApp Settings → Chats → 'Enter is send' ON කරලා තිබ්බම 1 tap එකෙන්ම send වෙනවා."
+            android:textColor="@color/wf_text_muted"
+            android:textSize="11.5sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swSuggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Offline Word Suggestions (Auto-Learn)"
+            android:textColor="@color/wf_text_primary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swKeyPreview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Floating Key Preview Bubble"
+            android:textColor="@color/wf_text_primary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swDoubleSpace"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Double-Space Inserts Period (. )"
+            android:textColor="@color/wf_text_primary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swHaptic"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tactile Vibration on Key Tap"
+            android:textColor="@color/wf_text_primary" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Key Height"
+            android:textColor="@color/wf_text_secondary"
+            android:textSize="12.5sp" />
+
+        <RadioGroup
+            android:id="@+id/rgKeyHeight"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbCompact"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Compact"
+                android:textColor="@color/wf_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbStandard"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Standard"
+                android:textColor="@color/wf_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbTall"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Tall"
+                android:textColor="@color/wf_text_primary" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="One-Handed Mode"
+            android:textColor="@color/wf_text_secondary"
+            android:textSize="12.5sp" />
+
+        <RadioGroup
+            android:id="@+id/rgOneHand"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbOhOff"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Full"
+                android:textColor="@color/wf_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbOhLeft"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Left"
+                android:textColor="@color/wf_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbOhRight"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Right"
+                android:textColor="@color/wf_text_primary" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Bottom Gesture Bar Lift"
+            android:textColor="@color/wf_text_secondary"
+            android:textSize="12.5sp" />
+
+        <RadioGroup
+            android:id="@+id/rgBottomPad"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbPadNormal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Normal"
+                android:textColor="@color/wf_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbPadMedium"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="+10dp"
+                android:textColor="@color/wf_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbPadHigh"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="+20dp"
+                android:textColor="@color/wf_text_primary" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExportJson"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/wf_surface_elevated"
+                android:text="Copy Backup JSON"
+                android:textAllCaps="false"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="12.5sp"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/wf_stroke"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnImportJson"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/wf_emerald"
+                android:text="Import JSON"
+                android:textAllCaps="false"
+                android:textColor="#071310"
+                android:textSize="12.5sp"
+                app:cornerRadius="12dp" />
+        </LinearLayout>
+
     </LinearLayout>
-
-</LinearLayout>
+</ScrollView>

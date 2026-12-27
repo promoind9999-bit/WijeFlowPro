@@ -33,35 +33,64 @@ import com.wijeflow.pro.R
 import com.wijeflow.pro.data.AppPrefs
 import com.wijeflow.pro.data.QuickReplyDatabase
 import com.wijeflow.pro.ui.MainActivity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
 
 class QuickReplyImeService : InputMethodService() {
 
     private enum class KbMode { SINHALA, ENGLISH, SYMBOLS_1, SYMBOLS_2 }
     private enum class PanelMode { KEYS, QUICK_REPLY, CLIPBOARD, EMOJI }
+    private enum class ShiftState { OFF, ONCE, LOCKED }
 
     private lateinit var prefs: AppPrefs
     private lateinit var db: QuickReplyDatabase
+    private lateinit var predictor: WordPredictor
     private val engine = WijesekeraEngine()
     private val handler = Handler(Looper.getMainLooper())
 
     private var kbMode = KbMode.SINHALA
     private var panelMode = PanelMode.KEYS
-    private var isShifted = false
+    private var shiftState = ShiftState.OFF
     private var currentPackage = ""
     private var activeQuickCategory = "All"
+    private var activeEmojiTab = "smileys"
+
+    // Suggestions & OTP chip state
+    private var currentSuggestions: List<String> = emptyList()
+    private var detectedOtp: String? = null
+    private var showSuggestionsInBar = false
+
+    // Double-tap tracking
+    private var lastSpaceTapTime = 0L
+    private var lastShiftTapTime = 0L
 
     private lateinit var rootLayout: LinearLayout
+    private lateinit var oneHandRow: LinearLayout
+    private lateinit var mainColumn: LinearLayout
     private lateinit var toolbarLayout: LinearLayout
     private lateinit var toolbarDivider: View
     private lateinit var contentContainer: LinearLayout
+
     private var popupWindow: PopupWindow? = null
+    private var previewPopup: PopupWindow? = null
+    private val dismissPreviewRunnable = Runnable {
+        try {
+            previewPopup?.dismiss()
+        } catch (_: Exception) {
+        }
+    }
 
     private var isBackspaceHeld = false
     private val repeatBackspaceRunnable = object : Runnable {
         override fun run() {
             if (isBackspaceHeld) {
-                currentInputConnection?.let { engine.backspace(it) }
-                handler.postDelayed(this, 52L)
+                currentInputConnection?.let {
+                    engine.backspace(it)
+                    updateSuggestionsFromCursor()
+                }
+                handler.postDelayed(this, 50L)
             }
         }
     }
@@ -71,11 +100,13 @@ class QuickReplyImeService : InputMethodService() {
         val text = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString()
         if (!text.isNullOrBlank()) {
             prefs.pushClipboard(text)
-            if (panelMode == PanelMode.CLIPBOARD) renderContent()
+            detectedOtp = extractOtp(text)
+            if (::toolbarLayout.isInitialized) renderToolbar()
+            if (panelMode == PanelMode.CLIPBOARD && ::contentContainer.isInitialized) renderContent()
         }
     }
 
-    // Mathematical Noto Sans Sinhala vector drawables — zero dotted circles anywhere
+    // Exact mathematical Noto Sans Sinhala vector drawables — zero dotted circles anywhere
     private val sinhalaVectorMap: Map<String, Int> = mapOf(
         "ු" to R.drawable.sym_si_u,
         "ූ" to R.drawable.sym_si_uu,
@@ -99,19 +130,26 @@ class QuickReplyImeService : InputMethodService() {
         "්‍ය" to R.drawable.sym_si_yans
     )
 
+    private val commaLongPressAlts = listOf("?", "!", "@", ":", ";", "-", "/", "(")
+
     override fun onCreate() {
         super.onCreate()
         prefs = AppPrefs(this)
         db = QuickReplyDatabase(this)
+        predictor = WordPredictor(this)
         kbMode = if (prefs.lastLanguage == "en") KbMode.ENGLISH else KbMode.SINHALA
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        if (prefs.getRecentEmojis().isNotEmpty()) {
+            activeEmojiTab = "recents"
+        }
     }
 
     override fun onDestroy() {
         clipboardManager?.removePrimaryClipChangedListener(clipListener)
         handler.removeCallbacksAndMessages(null)
         popupWindow?.dismiss()
+        previewPopup?.dismiss()
         super.onDestroy()
     }
 
@@ -120,9 +158,17 @@ class QuickReplyImeService : InputMethodService() {
         currentPackage = info?.packageName ?: ""
         engine.reset()
         panelMode = PanelMode.KEYS
+        showSuggestionsInBar = false
+        currentSuggestions = emptyList()
         kbMode = if (prefs.lastLanguage == "en") KbMode.ENGLISH else KbMode.SINHALA
+        try {
+            val latestClip = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString()
+            detectedOtp = if (!latestClip.isNullOrBlank()) extractOtp(latestClip) else null
+        } catch (_: Exception) {
+            detectedOtp = null
+        }
         if (::rootLayout.isInitialized) {
-            applyTheme()
+            applyThemeAndLayout()
             renderToolbar()
             renderContent()
         }
@@ -135,7 +181,19 @@ class QuickReplyImeService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(0, 0, 0, dp(6))
+        }
+
+        oneHandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        mainColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
 
         toolbarLayout = LinearLayout(this).apply {
@@ -145,7 +203,7 @@ class QuickReplyImeService : InputMethodService() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(42)
             )
-            setPadding(dp(8), dp(2), dp(8), dp(2))
+            setPadding(dp(6), dp(2), dp(6), dp(2))
         }
 
         toolbarDivider = View(this).apply {
@@ -164,31 +222,111 @@ class QuickReplyImeService : InputMethodService() {
             setPadding(dp(3), dp(5), dp(3), dp(2))
         }
 
-        rootLayout.addView(toolbarLayout)
-        rootLayout.addView(toolbarDivider)
-        rootLayout.addView(contentContainer)
+        mainColumn.addView(toolbarLayout)
+        mainColumn.addView(toolbarDivider)
+        mainColumn.addView(contentContainer)
+        rootLayout.addView(oneHandRow)
 
-        applyTheme()
+        applyThemeAndLayout()
         renderToolbar()
         renderContent()
         return rootLayout
     }
 
-    private fun isDark(): Boolean = prefs.darkKeyboardTheme
-    private fun bgColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_bg else R.color.kb_light_bg)
-    private fun barColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_bar else R.color.kb_light_bar)
-    private fun dividerColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_divider else R.color.kb_light_divider)
-    private fun spaceColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_space else R.color.kb_light_space)
-    private fun cardColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_card else R.color.kb_light_card)
-    private fun pressedKeyColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_key_pressed else R.color.kb_light_key_pressed)
-    private fun enterColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_enter else R.color.kb_light_enter)
-    private fun enterIconColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_enter_icon else R.color.kb_light_enter_icon)
-    private fun textColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_text else R.color.kb_light_text)
-    private fun hintColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_hint else R.color.kb_light_hint)
-    private fun accentColor() = ContextCompat.getColor(this, R.color.wf_emerald)
-    private fun amberColor() = ContextCompat.getColor(this, R.color.wf_amber)
+    // ---------- Theme & Accent Helpers ----------
+    private fun isLight(): Boolean = prefs.kbTheme == "light"
+    private fun isOled(): Boolean = prefs.kbTheme == "oled"
 
-    private fun activeTabBg(): Int = if (isDark()) Color.parseColor("#282E38") else Color.parseColor("#E6ECF4")
+    private fun bgColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_bg
+            isOled() -> R.color.kb_oled_bg
+            else -> R.color.kb_dark_bg
+        }
+    )
+
+    private fun barColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_bar
+            isOled() -> R.color.kb_oled_bar
+            else -> R.color.kb_dark_bar
+        }
+    )
+
+    private fun dividerColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_divider
+            isOled() -> R.color.kb_oled_divider
+            else -> R.color.kb_dark_divider
+        }
+    )
+
+    private fun spaceColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_space
+            isOled() -> R.color.kb_oled_space
+            else -> R.color.kb_dark_space
+        }
+    )
+
+    private fun cardColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_card
+            isOled() -> R.color.kb_oled_card
+            else -> R.color.kb_dark_card
+        }
+    )
+
+    private fun pressedKeyColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_key_pressed
+            isOled() -> R.color.kb_oled_key_pressed
+            else -> R.color.kb_dark_key_pressed
+        }
+    )
+
+    private fun textColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_text
+            isOled() -> R.color.kb_oled_text
+            else -> R.color.kb_dark_text
+        }
+    )
+
+    private fun hintColor(): Int = ContextCompat.getColor(
+        this,
+        when {
+            isLight() -> R.color.kb_light_hint
+            isOled() -> R.color.kb_oled_hint
+            else -> R.color.kb_dark_hint
+        }
+    )
+
+    private fun accentColor(): Int = when (prefs.accentTheme) {
+        "emerald" -> Color.parseColor(if (isLight()) "#059669" else "#34D399")
+        "amber" -> Color.parseColor(if (isLight()) "#D97706" else "#F5B041")
+        "mono" -> Color.parseColor(if (isLight()) "#1F2937" else "#E5E7EB")
+        else -> ContextCompat.getColor(this, if (isLight()) R.color.kb_light_enter else R.color.kb_dark_enter)
+    }
+
+    private fun onAccentColor(): Int = when (prefs.accentTheme) {
+        "amber" -> Color.parseColor("#1F1300")
+        "mono" -> Color.parseColor(if (isLight()) "#FFFFFF" else "#111318")
+        else -> Color.parseColor(if (isLight()) "#FFFFFF" else "#0D1D1B")
+    }
+
+    private fun activeTabBg(): Int = when {
+        isLight() -> Color.parseColor("#E6ECF4")
+        isOled() -> Color.parseColor("#1C2029")
+        else -> Color.parseColor("#282E38")
+    }
 
     private fun keyHeightPx(): Int = when (prefs.keyHeightLevel) {
         0 -> dp(46)
@@ -196,18 +334,149 @@ class QuickReplyImeService : InputMethodService() {
         else -> dp(51)
     }
 
+    private fun extraBottomPaddingPx(): Int = when (prefs.bottomPaddingLevel) {
+        1 -> dp(10)
+        2 -> dp(20)
+        else -> 0
+    }
+
     private fun isWhatsApp(): Boolean =
         currentPackage == "com.whatsapp" || currentPackage == "com.whatsapp.w4b"
 
-    private fun applyTheme() {
+    private fun applyThemeAndLayout() {
         rootLayout.setBackgroundColor(bgColor())
+        rootLayout.setPadding(0, 0, 0, dp(6) + extraBottomPaddingPx())
         toolbarLayout.setBackgroundColor(barColor())
         toolbarDivider.setBackgroundColor(dividerColor())
+
+        // Detach mainColumn cleanly before re-attaching inside oneHandRow
+        (mainColumn.parent as? ViewGroup)?.removeView(mainColumn)
+        oneHandRow.removeAllViews()
+
+        val mode = prefs.oneHandMode
+        if (mode == "left" || mode == "right") {
+            val sideSpacer = buildOneHandExpandRail(isLeftSide = mode == "right")
+            mainColumn.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.86f)
+            if (mode == "left") {
+                oneHandRow.addView(mainColumn)
+                oneHandRow.addView(sideSpacer)
+            } else {
+                oneHandRow.addView(sideSpacer)
+                oneHandRow.addView(mainColumn)
+            }
+        } else {
+            mainColumn.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            oneHandRow.addView(mainColumn)
+        }
     }
 
+    private fun buildOneHandExpandRail(isLeftSide: Boolean): View {
+        return FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.14f)
+            val icon = ImageView(this@QuickReplyImeService).apply {
+                setImageResource(R.drawable.ic_arrow_back)
+                rotation = if (isLeftSide) 0f else 180f
+                setColorFilter(hintColor())
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = roundedDrawable(spaceColor(), 16f)
+                layoutParams = FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER)
+                setOnClickListener {
+                    haptic(it)
+                    prefs.oneHandMode = "off"
+                    applyThemeAndLayout()
+                    renderToolbar()
+                    renderContent()
+                }
+            }
+            addView(icon)
+        }
+    }
+
+    // ---------- Toolbar (with Smart Suggestions & OTP Auto-Chip) ----------
     private fun renderToolbar() {
         toolbarLayout.removeAllViews()
 
+        // 1. Show OTP chip if freshly copied
+        val otp = detectedOtp
+        if (otp != null && panelMode == PanelMode.KEYS && !showSuggestionsInBar) {
+            val dismissBtn = ImageView(this).apply {
+                setImageResource(R.drawable.ic_arrow_back)
+                setColorFilter(hintColor())
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                setOnClickListener {
+                    detectedOtp = null
+                    renderToolbar()
+                }
+            }
+            val otpPill = TextView(this).apply {
+                text = "Paste $otp"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(onAccentColor())
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(6), dp(16), dp(6))
+                background = roundedDrawable(accentColor(), 16f)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(30)
+                ).apply { marginStart = dp(6) }
+                setOnClickListener {
+                    haptic(it)
+                    currentInputConnection?.commitText(otp, 1)
+                    detectedOtp = null
+                    renderToolbar()
+                }
+            }
+            toolbarLayout.addView(dismissBtn)
+            toolbarLayout.addView(otpPill)
+            return
+        }
+
+        // 2. Show live offline word suggestions while typing
+        if (prefs.suggestionsEnabled && panelMode == PanelMode.KEYS && showSuggestionsInBar && currentSuggestions.isNotEmpty()) {
+            val backBtn = ImageView(this).apply {
+                setImageResource(R.drawable.ic_arrow_back)
+                setColorFilter(hintColor())
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                setOnClickListener {
+                    haptic(it)
+                    showSuggestionsInBar = false
+                    renderToolbar()
+                }
+            }
+            toolbarLayout.addView(backBtn)
+
+            currentSuggestions.take(3).forEachIndexed { idx, word ->
+                val chip = TextView(this).apply {
+                    text = word
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    typeface = if (idx == 0) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                    setTextColor(if (idx == 0) accentColor() else textColor())
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                        marginStart = dp(2)
+                        marginEnd = dp(2)
+                    }
+                    background = if (idx == 0) roundedDrawable(activeTabBg(), 8f) else null
+                    setOnClickListener {
+                        haptic(it)
+                        applyWordSuggestion(word)
+                    }
+                }
+                toolbarLayout.addView(chip)
+            }
+            return
+        }
+
+        // 3. Default sleek icon toolbar
         fun addLangTab(label: String, active: Boolean, onClick: () -> Unit) {
             val tv = TextView(this).apply {
                 text = label
@@ -251,8 +520,9 @@ class QuickReplyImeService : InputMethodService() {
         addLangTab("En", panelMode == PanelMode.KEYS && kbMode == KbMode.ENGLISH) {
             kbMode = KbMode.ENGLISH
             prefs.lastLanguage = "en"
-            isShifted = false
+            shiftState = ShiftState.OFF
             panelMode = PanelMode.KEYS
+            showSuggestionsInBar = false
             renderToolbar()
             renderContent()
         }
@@ -260,8 +530,9 @@ class QuickReplyImeService : InputMethodService() {
         addLangTab("සිං", panelMode == PanelMode.KEYS && kbMode == KbMode.SINHALA) {
             kbMode = KbMode.SINHALA
             prefs.lastLanguage = "si"
-            isShifted = false
+            shiftState = ShiftState.OFF
             panelMode = PanelMode.KEYS
+            showSuggestionsInBar = false
             renderToolbar()
             renderContent()
         }
@@ -269,7 +540,7 @@ class QuickReplyImeService : InputMethodService() {
         addIconTab(
             R.drawable.ic_bolt,
             panelMode == PanelMode.QUICK_REPLY,
-            if (panelMode == PanelMode.QUICK_REPLY) accentColor() else amberColor()
+            if (panelMode == PanelMode.QUICK_REPLY) accentColor() else Color.parseColor("#F5B041")
         ) {
             panelMode = if (panelMode == PanelMode.QUICK_REPLY) PanelMode.KEYS else PanelMode.QUICK_REPLY
             renderToolbar()
@@ -296,6 +567,81 @@ class QuickReplyImeService : InputMethodService() {
         }
     }
 
+    private fun extractOtp(text: String): String? {
+        val trimmed = text.trim()
+        if (trimmed.length > 180) return null
+        val lower = trimmed.lowercase(Locale.ROOT)
+        val isPureCode = Regex("^\\d{4,8}$").matches(trimmed)
+        if (isPureCode) return trimmed
+        if (lower.contains("otp") || lower.contains("code") || lower.contains("verification") || lower.contains("pin")) {
+            return Regex("\\b(\\d{4,8})\\b").find(trimmed)?.groupValues?.get(1)
+        }
+        return null
+    }
+
+    private fun getCurrentWordBeforeCursor(): String {
+        val before = currentInputConnection?.getTextBeforeCursor(28, 0)?.toString() ?: return ""
+        var i = before.length
+        while (i > 0 && !before[i - 1].isWhitespace() && before[i - 1] !in ",.!?;:()[]{}\"'") {
+            i--
+        }
+        return before.substring(i)
+    }
+
+    private fun updateSuggestionsFromCursor() {
+        if (!prefs.suggestionsEnabled || panelMode != PanelMode.KEYS || (kbMode != KbMode.SINHALA && kbMode != KbMode.ENGLISH)) {
+            if (showSuggestionsInBar) {
+                showSuggestionsInBar = false
+                renderToolbar()
+            }
+            return
+        }
+        val prefix = getCurrentWordBeforeCursor()
+        if (prefix.isEmpty()) {
+            currentSuggestions = emptyList()
+            if (showSuggestionsInBar) {
+                showSuggestionsInBar = false
+                renderToolbar()
+            }
+            return
+        }
+        val lang = if (kbMode == KbMode.SINHALA) "si" else "en"
+        val results = predictor.suggest(prefix, lang, 3)
+        currentSuggestions = results
+        showSuggestionsInBar = results.isNotEmpty()
+        renderToolbar()
+    }
+
+    private fun learnPreviousWordIfReady() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return
+        var i = before.length
+        while (i > 0 && !before[i - 1].isWhitespace() && before[i - 1] !in ",.!?;:()[]{}\"'") {
+            i--
+        }
+        val word = before.substring(i)
+        if (word.length >= 2) {
+            val lang = if (word.any { it.code in 0x0D80..0x0DFF }) "si" else "en"
+            predictor.learnWord(word, lang)
+        }
+    }
+
+    private fun applyWordSuggestion(word: String) {
+        val ic = currentInputConnection ?: return
+        engine.reset()
+        val prefix = getCurrentWordBeforeCursor()
+        if (prefix.isNotEmpty()) {
+            ic.deleteSurroundingText(prefix.length, 0)
+        }
+        ic.commitText("$word ", 1)
+        val lang = if (word.any { it.code in 0x0D80..0x0DFF }) "si" else "en"
+        predictor.learnWord(word, lang)
+        currentSuggestions = emptyList()
+        showSuggestionsInBar = false
+        renderToolbar()
+    }
+
+    // ---------- Main Content ----------
     private fun renderContent() {
         contentContainer.removeAllViews()
         when (panelMode) {
@@ -308,9 +654,10 @@ class QuickReplyImeService : InputMethodService() {
 
     private fun renderKeyboard() {
         val kh = keyHeightPx()
+        val isShiftedNow = shiftState != ShiftState.OFF
         val rows: List<List<String>> = when (kbMode) {
-            KbMode.SINHALA -> if (isShifted) WijesekeraLayout.sinhalaShift else WijesekeraLayout.sinhalaNormal
-            KbMode.ENGLISH -> if (isShifted) WijesekeraLayout.englishUpper else WijesekeraLayout.englishLower
+            KbMode.SINHALA -> if (isShiftedNow) WijesekeraLayout.sinhalaShift else WijesekeraLayout.sinhalaNormal
+            KbMode.ENGLISH -> if (isShiftedNow) WijesekeraLayout.englishUpper else WijesekeraLayout.englishLower
             KbMode.SYMBOLS_1 -> WijesekeraLayout.symbolsPage1
             KbMode.SYMBOLS_2 -> WijesekeraLayout.symbolsPage2
         }
@@ -344,19 +691,27 @@ class QuickReplyImeService : InputMethodService() {
                 renderContent()
             })
         } else {
+            val shiftIcon = if (shiftState == ShiftState.LOCKED) R.drawable.ic_shift_lock else R.drawable.ic_shift
             row3.addView(buildActionIconKey(
-                R.drawable.ic_shift,
+                shiftIcon,
                 1.35f,
                 kh,
-                active = isShifted
+                active = shiftState != ShiftState.OFF
             ) {
-                isShifted = !isShifted
+                val now = System.currentTimeMillis()
+                shiftState = when {
+                    shiftState == ShiftState.LOCKED -> ShiftState.OFF
+                    shiftState == ShiftState.ONCE && (now - lastShiftTapTime) < 350L -> ShiftState.LOCKED
+                    shiftState == ShiftState.ONCE -> ShiftState.OFF
+                    else -> ShiftState.ONCE
+                }
+                lastShiftTapTime = now
                 renderContent()
             })
         }
 
         rows[2].forEach { label ->
-            val hint = if (kbMode == KbMode.SINHALA && !isShifted) {
+            val hint = if (kbMode == KbMode.SINHALA && !isShiftedNow) {
                 WijesekeraLayout.longPressHints[label]
             } else null
             row3.addView(buildCharKey(label, hint, 1f, kh))
@@ -365,7 +720,7 @@ class QuickReplyImeService : InputMethodService() {
         row3.addView(buildBackspaceKey(1.35f, kh))
         contentContainer.addView(row3)
 
-        // Bottom Row (airy minimal pill design)
+        // Bottom Row
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -379,16 +734,18 @@ class QuickReplyImeService : InputMethodService() {
         }
 
         val symToggleLabel = if (kbMode == KbMode.SYMBOLS_1 || kbMode == KbMode.SYMBOLS_2) "ABC" else "?123"
-        bottomRow.addView(buildActionTextKey(symToggleLabel, 1.32f, kh - dp(4)) {
+        bottomRow.addView(buildActionTextKey(symToggleLabel, 1.3f, kh - dp(4)) {
             kbMode = if (kbMode == KbMode.SYMBOLS_1 || kbMode == KbMode.SYMBOLS_2) {
                 if (prefs.lastLanguage == "en") KbMode.ENGLISH else KbMode.SINHALA
             } else {
                 KbMode.SYMBOLS_1
             }
+            showSuggestionsInBar = false
+            renderToolbar()
             renderContent()
         })
 
-        bottomRow.addView(buildActionIconKey(R.drawable.ic_globe, 1.05f, kh - dp(4), active = false) {
+        bottomRow.addView(buildActionIconKey(R.drawable.ic_globe, 1.02f, kh - dp(4), active = false) {
             kbMode = if (kbMode == KbMode.SINHALA) {
                 prefs.lastLanguage = "en"
                 KbMode.ENGLISH
@@ -396,21 +753,22 @@ class QuickReplyImeService : InputMethodService() {
                 prefs.lastLanguage = "si"
                 KbMode.SINHALA
             }
-            isShifted = false
+            shiftState = ShiftState.OFF
+            showSuggestionsInBar = false
             renderToolbar()
             renderContent()
         })
 
-        bottomRow.addView(buildCharKey(",", null, 0.78f, kh - dp(4)))
+        bottomRow.addView(buildCharKey(",", null, 0.72f, kh - dp(4), customLongPress = commaLongPressAlts))
 
         val spaceLabel = when (kbMode) {
             KbMode.SINHALA -> "සිංහල"
             KbMode.ENGLISH -> "English"
             else -> "space"
         }
-        bottomRow.addView(buildSpaceKey(spaceLabel, 3.85f, kh - dp(8)))
-        bottomRow.addView(buildCharKey(".", null, 0.78f, kh - dp(4)))
-        bottomRow.addView(buildEnterKey(1.38f, kh - dp(8)))
+        bottomRow.addView(buildSpaceKey(spaceLabel, 3.95f, kh - dp(8)))
+        bottomRow.addView(buildCharKey(".", null, 0.72f, kh - dp(4)))
+        bottomRow.addView(buildEnterKey(1.36f, kh - dp(8)))
 
         contentContainer.addView(bottomRow)
     }
@@ -426,8 +784,9 @@ class QuickReplyImeService : InputMethodService() {
                 topMargin = dp(topGapDp)
             }
         }
+        val isShiftedNow = shiftState != ShiftState.OFF
         keys.forEach { label ->
-            val hint = if (kbMode == KbMode.SINHALA && !isShifted) {
+            val hint = if (kbMode == KbMode.SINHALA && !isShiftedNow) {
                 WijesekeraLayout.longPressHints[label]
             } else null
             row.addView(buildCharKey(label, hint, 1f, heightPx))
@@ -436,7 +795,13 @@ class QuickReplyImeService : InputMethodService() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun buildCharKey(label: String, hint: String?, weight: Float, heightPx: Int): View {
+    private fun buildCharKey(
+        label: String,
+        hint: String?,
+        weight: Float,
+        heightPx: Int,
+        customLongPress: List<String>? = null
+    ): View {
         val vecRes = if (kbMode == KbMode.SINHALA) sinhalaVectorMap[label] else null
 
         val container = FrameLayout(this).apply {
@@ -511,11 +876,18 @@ class QuickReplyImeService : InputMethodService() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(42).start()
                     haptic(v)
+                    if (prefs.keyPreviewEnabled && label != "," && label != ".") {
+                        showKeyPreview(v, label, vecRes)
+                    }
                     false
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.background = null
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(55).start()
+                    handler.removeCallbacks(dismissPreviewRunnable)
+                    handler.postDelayed(dismissPreviewRunnable, 55L)
                     false
                 }
                 else -> false
@@ -525,30 +897,84 @@ class QuickReplyImeService : InputMethodService() {
         container.setOnClickListener {
             currentInputConnection?.let { ic ->
                 if (kbMode == KbMode.SINHALA) {
+                    if (label in ",.") learnPreviousWordIfReady()
                     engine.commit(ic, label)
-                    if (isShifted) {
-                        isShifted = false
+                    if (shiftState == ShiftState.ONCE) {
+                        shiftState = ShiftState.OFF
                         renderContent()
                     }
+                    updateSuggestionsFromCursor()
                 } else {
+                    if (label in ",.") learnPreviousWordIfReady()
                     ic.commitText(label, 1)
-                    if (kbMode == KbMode.ENGLISH && isShifted) {
-                        isShifted = false
+                    if (kbMode == KbMode.ENGLISH && shiftState == ShiftState.ONCE) {
+                        shiftState = ShiftState.OFF
                         renderContent()
                     }
+                    updateSuggestionsFromCursor()
                 }
             }
         }
 
-        if (kbMode == KbMode.SINHALA && WijesekeraLayout.longPressAlternatives.containsKey(label)) {
+        val longAlts = customLongPress
+            ?: if (kbMode == KbMode.SINHALA) WijesekeraLayout.longPressAlternatives[label] else null
+        if (!longAlts.isNullOrEmpty()) {
             container.setOnLongClickListener { v ->
-                val alts = WijesekeraLayout.longPressAlternatives[label] ?: return@setOnLongClickListener false
-                showLongPressPopup(v, alts)
+                handler.removeCallbacks(dismissPreviewRunnable)
+                previewPopup?.dismiss()
+                showLongPressPopup(v, longAlts)
                 true
             }
         }
 
         return container
+    }
+
+    private fun showKeyPreview(anchor: View, label: String, vecRes: Int?) {
+        try {
+            handler.removeCallbacks(dismissPreviewRunnable)
+            previewPopup?.dismiss()
+            val bubbleW = dp(52)
+            val bubbleH = dp(56)
+            val frame = FrameLayout(this).apply {
+                background = roundedDrawable(
+                    cardColor(),
+                    14f,
+                    if (isLight()) Color.parseColor("#D5DCE6") else Color.parseColor("#394150")
+                )
+            }
+            if (vecRes != null) {
+                frame.addView(ImageView(this).apply {
+                    setImageResource(vecRes)
+                    setColorFilter(textColor())
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
+                })
+            } else {
+                frame.addView(TextView(this).apply {
+                    text = label
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f)
+                    typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                    setTextColor(textColor())
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER
+                    )
+                })
+            }
+            previewPopup = PopupWindow(frame, bubbleW, bubbleH, false).apply {
+                elevation = 14f
+                isTouchable = false
+                val xOff = (anchor.width - bubbleW) / 2
+                val yOff = -anchor.height - bubbleH - dp(4)
+                showAsDropDown(anchor, xOff, yOff)
+            }
+        } catch (_: Exception) {
+            // Ignore transient window detach
+        }
     }
 
     private fun showLongPressPopup(anchor: View, alts: List<String>) {
@@ -560,7 +986,7 @@ class QuickReplyImeService : InputMethodService() {
             background = roundedDrawable(
                 cardColor(),
                 14f,
-                if (isDark()) Color.parseColor("#384050") else Color.parseColor("#D0D7E2")
+                if (isLight()) Color.parseColor("#D0D7E2") else Color.parseColor("#3A4252")
             )
         }
         alts.forEach { alt ->
@@ -587,6 +1013,7 @@ class QuickReplyImeService : InputMethodService() {
                 haptic(it)
                 currentInputConnection?.let { ic -> engine.commit(ic, alt) }
                 popupWindow?.dismiss()
+                updateSuggestionsFromCursor()
             }
             row.addView(itemView)
         }
@@ -601,6 +1028,7 @@ class QuickReplyImeService : InputMethodService() {
         }
     }
 
+    // ---------- Spacebar (Cursor Scrub + Double-Space Period) ----------
     @SuppressLint("ClickableViewAccessibility")
     private fun buildSpaceKey(label: String, weight: Float, heightPx: Int): View {
         val tv = TextView(this).apply {
@@ -616,24 +1044,73 @@ class QuickReplyImeService : InputMethodService() {
             }
             background = roundedDrawable(spaceColor(), 10f)
         }
+
+        var downX = 0f
+        var lastStepX = 0f
+        var scrubbing = false
+        val stepPx = dp(18).toFloat()
+
         tv.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    lastStepX = event.x
+                    scrubbing = false
                     v.background = roundedDrawable(pressedKeyColor(), 10f)
                     haptic(v)
-                    false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dxTotal = event.x - downX
+                    if (!scrubbing && abs(dxTotal) > dp(14)) {
+                        scrubbing = true
+                    }
+                    if (scrubbing) {
+                        val delta = event.x - lastStepX
+                        if (abs(delta) >= stepPx) {
+                            val steps = (delta / stepPx).toInt()
+                            val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                            repeat(abs(steps)) {
+                                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+                            }
+                            lastStepX += steps * stepPx
+                            haptic(v)
+                        }
+                    }
+                    true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.background = roundedDrawable(spaceColor(), 10f)
-                    false
+                    if (!scrubbing && event.action == MotionEvent.ACTION_UP) {
+                        handleSpaceTap()
+                    }
+                    scrubbing = false
+                    true
                 }
                 else -> false
             }
         }
-        tv.setOnClickListener {
-            currentInputConnection?.commitText(" ", 1)
-        }
         return tv
+    }
+
+    private fun handleSpaceTap() {
+        val ic = currentInputConnection ?: return
+        val now = System.currentTimeMillis()
+        if (prefs.doubleSpacePeriod && (now - lastSpaceTapTime) < 360L) {
+            val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+            if (before.length == 2 && before[1] == ' ' && !before[0].isWhitespace() && before[0] != '.') {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(". ", 1)
+                lastSpaceTapTime = 0L
+                updateSuggestionsFromCursor()
+                return
+            }
+        }
+        learnPreviousWordIfReady()
+        ic.commitText(" ", 1)
+        lastSpaceTapTime = now
+        updateSuggestionsFromCursor()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -671,7 +1148,7 @@ class QuickReplyImeService : InputMethodService() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildActionIconKey(iconRes: Int, weight: Float, heightPx: Int, active: Boolean, onClick: () -> Unit): View {
-        val defaultBg = if (active) Color.argb(42, 94, 194, 183) else Color.TRANSPARENT
+        val defaultBg = if (active) Color.argb(38, Color.red(accentColor()), Color.green(accentColor()), Color.blue(accentColor())) else Color.TRANSPARENT
         val iv = ImageView(this).apply {
             setImageResource(iconRes)
             setColorFilter(if (active) accentColor() else textColor())
@@ -701,9 +1178,10 @@ class QuickReplyImeService : InputMethodService() {
         return iv
     }
 
+    // ---------- Backspace (Repeat + Swipe-Left Delete Word) ----------
     @SuppressLint("ClickableViewAccessibility")
     private fun buildBackspaceKey(weight: Float, heightPx: Int): View {
-        return ImageView(this).apply {
+        val iv = ImageView(this).apply {
             setImageResource(R.drawable.ic_backspace)
             setColorFilter(textColor())
             scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -713,50 +1191,82 @@ class QuickReplyImeService : InputMethodService() {
                 marginEnd = dp(2)
             }
             background = null
-            setOnTouchListener { v, event ->
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.background = roundedDrawable(pressedKeyColor(), 10f)
-                        haptic(v)
-                        currentInputConnection?.let { engine.backspace(it) }
-                        isBackspaceHeld = true
-                        handler.postDelayed(repeatBackspaceRunnable, 360L)
-                        true
+        }
+
+        var downX = 0f
+        var swipedWord = false
+        var lastWordX = 0f
+
+        iv.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    lastWordX = event.x
+                    swipedWord = false
+                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    haptic(v)
+                    currentInputConnection?.let {
+                        engine.backspace(it)
+                        updateSuggestionsFromCursor()
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.background = null
+                    isBackspaceHeld = true
+                    handler.postDelayed(repeatBackspaceRunnable, 360L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.x - downX
+                    if (dx < -dp(26)) {
                         isBackspaceHeld = false
                         handler.removeCallbacks(repeatBackspaceRunnable)
-                        true
+                        if (!swipedWord || (lastWordX - event.x) > dp(28)) {
+                            swipedWord = true
+                            lastWordX = event.x
+                            currentInputConnection?.let {
+                                engine.deleteWord(it)
+                                updateSuggestionsFromCursor()
+                            }
+                            haptic(v)
+                        }
                     }
-                    else -> false
+                    true
                 }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.background = null
+                    isBackspaceHeld = false
+                    handler.removeCallbacks(repeatBackspaceRunnable)
+                    swipedWord = false
+                    true
+                }
+                else -> false
             }
         }
+        return iv
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildEnterKey(weight: Float, heightPx: Int): View {
         val iv = ImageView(this).apply {
             setImageResource(R.drawable.ic_enter)
-            setColorFilter(enterIconColor())
+            setColorFilter(onAccentColor())
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(10), dp(10), dp(10), dp(10))
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
                 marginStart = dp(4)
                 marginEnd = dp(4)
             }
-            background = roundedDrawable(enterColor(), 26f)
+            background = roundedDrawable(accentColor(), 26f)
         }
         iv.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    v.alpha = 0.8f
+                    v.alpha = 0.82f
+                    v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(40).start()
                     haptic(v)
                     false
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.alpha = 1f
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(55).start()
                     false
                 }
                 else -> false
@@ -768,6 +1278,7 @@ class QuickReplyImeService : InputMethodService() {
 
     private fun sendEnterOrAction() {
         val ic = currentInputConnection ?: return
+        learnPreviousWordIfReady()
         engine.reset()
         val action = currentInputEditorInfo?.imeOptions ?: 0
         val actionId = action and EditorInfo.IME_MASK_ACTION
@@ -777,9 +1288,21 @@ class QuickReplyImeService : InputMethodService() {
         } else {
             ic.performEditorAction(actionId)
         }
+        currentSuggestions = emptyList()
+        showSuggestionsInBar = false
+        renderToolbar()
     }
 
-    // ---------- Quick Reply Panel ----------
+    // ---------- Quick Reply Panel v2 (Dynamic {date} / {time}) ----------
+    private fun expandTemplateVariables(text: String): String {
+        val now = Date()
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(now)
+        val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        return text
+            .replace("{date}", dateStr)
+            .replace("{time}", timeStr)
+    }
+
     private fun renderQuickReplyPanel() {
         val panelHeight = (keyHeightPx() * 4) + dp(12)
 
@@ -805,13 +1328,13 @@ class QuickReplyImeService : InputMethodService() {
                 text = if (cat == "Pinned") "📌 Pinned" else cat
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 typeface = if (selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
-                setTextColor(if (selected) enterIconColor() else textColor())
+                setTextColor(if (selected) onAccentColor() else textColor())
                 setPadding(dp(12), dp(5), dp(12), dp(5))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(6) }
-                background = roundedDrawable(if (selected) enterColor() else spaceColor(), 18f)
+                background = roundedDrawable(if (selected) accentColor() else spaceColor(), 18f)
                 setOnClickListener {
                     haptic(it)
                     activeQuickCategory = cat
@@ -828,7 +1351,7 @@ class QuickReplyImeService : InputMethodService() {
             text = if (waActive) {
                 "⚡ WhatsApp One-Touch Send ON  •  Tap to send instantly"
             } else {
-                "Tap any reply to insert into chat"
+                "Tap any reply to insert  •  Supports {date} & {time}"
             }
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTextColor(if (waActive) accentColor() else hintColor())
@@ -869,12 +1392,13 @@ class QuickReplyImeService : InputMethodService() {
                     background = roundedDrawable(
                         cardColor(),
                         12f,
-                        if (item.isPinned) Color.argb(120, 94, 194, 183) else Color.TRANSPARENT
+                        if (item.isPinned) Color.argb(120, Color.red(accentColor()), Color.green(accentColor()), Color.blue(accentColor())) else Color.TRANSPARENT
                     )
                     setOnClickListener {
                         haptic(it)
                         currentInputConnection?.let { ic ->
-                            ic.commitText(item.body, 1)
+                            val finalBody = expandTemplateVariables(item.body)
+                            ic.commitText(finalBody, 1)
                             db.incrementUseCount(item.id)
                             if (waActive) {
                                 handler.postDelayed({ sendEnterOrAction() }, 60L)
@@ -947,6 +1471,8 @@ class QuickReplyImeService : InputMethodService() {
             setTextColor(accentColor())
             setOnClickListener {
                 prefs.clearClipboard()
+                detectedOtp = null
+                renderToolbar()
                 renderContent()
             }
         }
@@ -1000,32 +1526,91 @@ class QuickReplyImeService : InputMethodService() {
         contentContainer.addView(scroll)
     }
 
-    // ---------- Emoji Panel ----------
+    // ---------- Rich Categorized Emoji Panel (330+ Emojis + Recents) ----------
     private fun renderEmojiPanel() {
         val panelHeight = (keyHeightPx() * 4) + dp(12)
+
+        val tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(36)
+            )
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        }
+
+        val tabs = mutableListOf(Triple("recents", "🕒", prefs.getRecentEmojis()))
+        EmojiData.categories.forEach { cat ->
+            tabs.add(Triple(cat.id, cat.icon, cat.emojis))
+        }
+
+        if (activeEmojiTab == "recents" && tabs[0].third.isEmpty()) {
+            activeEmojiTab = "smileys"
+        }
+
+        tabs.forEach { (id, icon, _) ->
+            val selected = activeEmojiTab == id
+            val tabBtn = TextView(this).apply {
+                text = icon
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                gravity = Gravity.CENTER
+                alpha = if (selected) 1f else 0.55f
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                    marginStart = dp(2)
+                    marginEnd = dp(2)
+                }
+                background = roundedDrawable(if (selected) activeTabBg() else Color.TRANSPARENT, 8f)
+                setOnClickListener {
+                    haptic(it)
+                    activeEmojiTab = id
+                    renderContent()
+                }
+            }
+            tabBar.addView(tabBtn)
+        }
+
+        // Backspace shortcut inside emoji tab bar for ultra-fast editing
+        val bsBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_backspace)
+            setColorFilter(hintColor())
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(32))
+            setOnClickListener {
+                haptic(it)
+                currentInputConnection?.let { ic -> engine.backspace(ic) }
+            }
+        }
+        tabBar.addView(bsBtn)
+
+        contentContainer.addView(tabBar)
+
+        val selectedList = tabs.firstOrNull { it.first == activeEmojiTab }?.third.orEmpty()
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                panelHeight
+                panelHeight - dp(38)
             )
         }
         val grid = GridLayout(this).apply {
             columnCount = 8
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setPadding(dp(4), dp(4), dp(4), dp(8))
         }
-        WijesekeraLayout.quickEmojis.forEach { emoji ->
+        selectedList.forEach { emoji ->
             val tv = TextView(this).apply {
                 text = emoji
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
                 gravity = Gravity.CENTER
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
-                    height = dp(48)
+                    height = dp(44)
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
                 setOnClickListener {
                     haptic(it)
                     currentInputConnection?.commitText(emoji, 1)
+                    prefs.pushRecentEmoji(emoji)
                 }
             }
             grid.addView(tv)

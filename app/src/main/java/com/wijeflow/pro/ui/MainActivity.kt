@@ -229,8 +229,21 @@ class MainActivity : AppCompatActivity() {
         val b = DialogSettingsBinding.inflate(layoutInflater)
         dialog.setContentView(b.root)
 
+        when (prefs.kbTheme) {
+            "oled" -> b.rbThemeOled.isChecked = true
+            "light" -> b.rbThemeLight.isChecked = true
+            else -> b.rbThemeGraphite.isChecked = true
+        }
+        when (prefs.accentTheme) {
+            "emerald" -> b.rbAccentEmerald.isChecked = true
+            "amber" -> b.rbAccentAmber.isChecked = true
+            "mono" -> b.rbAccentMono.isChecked = true
+            else -> b.rbAccentTeal.isChecked = true
+        }
         b.swAutoSend.isChecked = prefs.autoSendWhatsApp
-        b.swDarkTheme.isChecked = prefs.darkKeyboardTheme
+        b.swSuggestions.isChecked = prefs.suggestionsEnabled
+        b.swKeyPreview.isChecked = prefs.keyPreviewEnabled
+        b.swDoubleSpace.isChecked = prefs.doubleSpacePeriod
         b.swHaptic.isChecked = prefs.hapticEnabled
 
         when (prefs.keyHeightLevel) {
@@ -238,9 +251,36 @@ class MainActivity : AppCompatActivity() {
             2 -> b.rbTall.isChecked = true
             else -> b.rbStandard.isChecked = true
         }
+        when (prefs.oneHandMode) {
+            "left" -> b.rbOhLeft.isChecked = true
+            "right" -> b.rbOhRight.isChecked = true
+            else -> b.rbOhOff.isChecked = true
+        }
+        when (prefs.bottomPaddingLevel) {
+            1 -> b.rbPadMedium.isChecked = true
+            2 -> b.rbPadHigh.isChecked = true
+            else -> b.rbPadNormal.isChecked = true
+        }
 
+        b.rgTheme.setOnCheckedChangeListener { _, checkedId ->
+            prefs.kbTheme = when (checkedId) {
+                b.rbThemeOled.id -> "oled"
+                b.rbThemeLight.id -> "light"
+                else -> "graphite"
+            }
+        }
+        b.rgAccent.setOnCheckedChangeListener { _, checkedId ->
+            prefs.accentTheme = when (checkedId) {
+                b.rbAccentEmerald.id -> "emerald"
+                b.rbAccentAmber.id -> "amber"
+                b.rbAccentMono.id -> "mono"
+                else -> "teal"
+            }
+        }
         b.swAutoSend.setOnCheckedChangeListener { _, checked -> prefs.autoSendWhatsApp = checked }
-        b.swDarkTheme.setOnCheckedChangeListener { _, checked -> prefs.darkKeyboardTheme = checked }
+        b.swSuggestions.setOnCheckedChangeListener { _, checked -> prefs.suggestionsEnabled = checked }
+        b.swKeyPreview.setOnCheckedChangeListener { _, checked -> prefs.keyPreviewEnabled = checked }
+        b.swDoubleSpace.setOnCheckedChangeListener { _, checked -> prefs.doubleSpacePeriod = checked }
         b.swHaptic.setOnCheckedChangeListener { _, checked -> prefs.hapticEnabled = checked }
 
         b.rgKeyHeight.setOnCheckedChangeListener { _, checkedId ->
@@ -248,6 +288,20 @@ class MainActivity : AppCompatActivity() {
                 b.rbCompact.id -> 0
                 b.rbTall.id -> 2
                 else -> 1
+            }
+        }
+        b.rgOneHand.setOnCheckedChangeListener { _, checkedId ->
+            prefs.oneHandMode = when (checkedId) {
+                b.rbOhLeft.id -> "left"
+                b.rbOhRight.id -> "right"
+                else -> "off"
+            }
+        }
+        b.rgBottomPad.setOnCheckedChangeListener { _, checkedId ->
+            prefs.bottomPaddingLevel = when (checkedId) {
+                b.rbPadMedium.id -> 1
+                b.rbPadHigh.id -> 2
+                else -> 0
             }
         }
 

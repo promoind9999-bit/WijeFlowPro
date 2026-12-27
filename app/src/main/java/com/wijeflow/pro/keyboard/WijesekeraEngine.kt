@@ -11,25 +11,25 @@ import android.view.inputmethod.InputConnection
  *     කො + ් -> කෝ (ෝ)
  *     කෙ + ෟ -> කෞ (ෞ)
  *     ෙ + ෙ + ක -> කෛ (ෛ)
- * - Rakaransaya (්‍ර = ්‍ර) & Yansaya (්‍ය = ්‍ය)
+ * - Rakaransaya (්‍ර) & Yansaya (්‍ය)
  * - Independent vowel modifiers (අ+ා=ආ, අ+ැ=ඇ, අ+ෑ=ඈ, උ+ෟ=ඌ, එ+්=ඒ, ඔ+්=ඕ)
- * - Smart backspace so ZWJ never leaves ghost invisible characters
+ * - Smart backspace & swipe-to-delete whole word
  */
 class WijesekeraEngine {
 
     private var pendingKombuwaCount = 0
 
     companion object {
-        const val KOMBUWA = 'ෙ'         // ෙ
-        const val KOMBUWA_DEKA = 'ෛ'    // ෛ
-        const val AELA_PILLA = 'ා'      // ා
-        const val AL_LAKUNA = '්'       // ්
-        const val DIGA_KOMBUWA = 'ේ'    // ේ
-        const val KOMBUWA_AELA = 'ො'    // ො
-        const val KOMBUWA_AELA_AL = 'ෝ' // ෝ
-        const val GAYANUKITTA = 'ෟ'     // ෟ
-        const val KOMBUWA_GAYANU = 'ෞ'  // ෞ
-        const val ZWJ = '‍'
+        const val KOMBUWA = 'ෙ'
+        const val KOMBUWA_DEKA = 'ෛ'
+        const val AELA_PILLA = 'ා'
+        const val AL_LAKUNA = '්'
+        const val DIGA_KOMBUWA = 'ේ'
+        const val KOMBUWA_AELA = 'ො'
+        const val KOMBUWA_AELA_AL = 'ෝ'
+        const val GAYANUKITTA = 'ෟ'
+        const val KOMBUWA_GAYANU = 'ෞ'
+        const val ZWJ = '\u200D'
         const val RAKARANSAYA = "්‍ර"
         const val YANSAYA = "්‍ය"
     }
@@ -46,7 +46,6 @@ class WijesekeraEngine {
     fun commit(ic: InputConnection, key: String) {
         if (key.isEmpty()) return
 
-        // Direct Rakaransaya / Yansaya keys
         if (key == "්‍ර") {
             flushPendingKombuwa(ic)
             ic.commitText(RAKARANSAYA, 1)
@@ -58,7 +57,6 @@ class WijesekeraEngine {
             return
         }
 
-        // Handle Kombuwa (ෙ) pressed BEFORE consonant
         if (key == KOMBUWA.toString()) {
             if (pendingKombuwaCount == 0) {
                 pendingKombuwaCount = 1
@@ -72,7 +70,6 @@ class WijesekeraEngine {
             return
         }
 
-        // If user previously tapped Kombuwa (ෙ or ෙෙ)
         if (pendingKombuwaCount > 0) {
             val ch = key[0]
             if (key.length == 1 && isSinhalaConsonant(ch)) {
@@ -85,12 +82,10 @@ class WijesekeraEngine {
                 ic.commitText("ඓ", 1)
                 return
             } else {
-                // Non-consonant pressed after kombuwa: flush raw kombuwa first
                 flushPendingKombuwa(ic)
             }
         }
 
-        // Check previous character for vowel merging rules
         val prev = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
         val last = prev.lastOrNull()
 
@@ -108,13 +103,10 @@ class WijesekeraEngine {
 
     private fun mergeWithPrevious(last: Char, next: String): String? {
         return when {
-            // Kombuwa combinations on consonant
-            last == KOMBUWA && next == AELA_PILLA.toString() -> KOMBUWA_AELA.toString()     // ෙ + ා = ො
-            last == KOMBUWA && next == AL_LAKUNA.toString() -> DIGA_KOMBUWA.toString()      // ෙ + ් = ේ
-            last == KOMBUWA && next == GAYANUKITTA.toString() -> KOMBUWA_GAYANU.toString()  // ෙ + ෟ = ෞ
-            last == KOMBUWA_AELA && next == AL_LAKUNA.toString() -> KOMBUWA_AELA_AL.toString() // ො + ් = ෝ
-
-            // Independent vowel shortcuts (natural Wijesekera typing)
+            last == KOMBUWA && next == AELA_PILLA.toString() -> KOMBUWA_AELA.toString()
+            last == KOMBUWA && next == AL_LAKUNA.toString() -> DIGA_KOMBUWA.toString()
+            last == KOMBUWA && next == GAYANUKITTA.toString() -> KOMBUWA_GAYANU.toString()
+            last == KOMBUWA_AELA && next == AL_LAKUNA.toString() -> KOMBUWA_AELA_AL.toString()
             last == 'අ' && next == AELA_PILLA.toString() -> "ආ"
             last == 'අ' && next == 'ැ'.toString() -> "ඇ"
             last == 'අ' && next == 'ෑ'.toString() -> "ඈ"
@@ -139,14 +131,12 @@ class WijesekeraEngine {
             return
         }
 
-        // Handle deleting selected text first
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
             return
         }
 
-        // Smart backspace for ZWJ sequences (්‍ර, ්‍ය, conjuncts)
         val before = ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
         if (before.endsWith(RAKARANSAYA) || before.endsWith(YANSAYA)) {
             ic.deleteSurroundingText(3, 0)
@@ -154,6 +144,19 @@ class WijesekeraEngine {
             ic.deleteSurroundingText(2, 0)
         } else {
             ic.deleteSurroundingText(1, 0)
+        }
+    }
+
+    fun deleteWord(ic: InputConnection) {
+        reset()
+        val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return
+        if (before.isEmpty()) return
+        var i = before.length
+        while (i > 0 && before[i - 1].isWhitespace()) i--
+        while (i > 0 && !before[i - 1].isWhitespace()) i--
+        val delCount = before.length - i
+        if (delCount > 0) {
+            ic.deleteSurroundingText(delCount, 0)
         }
     }
 

@@ -12,13 +12,51 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean("auto_send_wa", true)
         set(value) = prefs.edit().putBoolean("auto_send_wa", value).apply()
 
+    // Backwards-compatible flag kept synced with kbTheme
     var darkKeyboardTheme: Boolean
-        get() = prefs.getBoolean("dark_kb_theme", true)
-        set(value) = prefs.edit().putBoolean("dark_kb_theme", value).apply()
+        get() = kbTheme != "light"
+        set(value) {
+            kbTheme = if (value) "graphite" else "light"
+        }
+
+    // "graphite" | "oled" | "light"
+    var kbTheme: String
+        get() = prefs.getString("kb_theme", if (prefs.getBoolean("dark_kb_theme", true)) "graphite" else "light") ?: "graphite"
+        set(value) = prefs.edit()
+            .putString("kb_theme", value)
+            .putBoolean("dark_kb_theme", value != "light")
+            .apply()
+
+    // "teal" | "emerald" | "amber" | "mono"
+    var accentTheme: String
+        get() = prefs.getString("accent_theme", "teal") ?: "teal"
+        set(value) = prefs.edit().putString("accent_theme", value).apply()
 
     var hapticEnabled: Boolean
         get() = prefs.getBoolean("haptic_enabled", true)
         set(value) = prefs.edit().putBoolean("haptic_enabled", value).apply()
+
+    var keyPreviewEnabled: Boolean
+        get() = prefs.getBoolean("key_preview_enabled", true)
+        set(value) = prefs.edit().putBoolean("key_preview_enabled", value).apply()
+
+    var suggestionsEnabled: Boolean
+        get() = prefs.getBoolean("suggestions_enabled", true)
+        set(value) = prefs.edit().putBoolean("suggestions_enabled", value).apply()
+
+    var doubleSpacePeriod: Boolean
+        get() = prefs.getBoolean("double_space_period", true)
+        set(value) = prefs.edit().putBoolean("double_space_period", value).apply()
+
+    // "off" | "left" | "right"
+    var oneHandMode: String
+        get() = prefs.getString("one_hand_mode", "off") ?: "off"
+        set(value) = prefs.edit().putString("one_hand_mode", value).apply()
+
+    // 0 = Normal, 1 = Extra (+10dp), 2 = High (+20dp)
+    var bottomPaddingLevel: Int
+        get() = prefs.getInt("bottom_padding_level", 0)
+        set(value) = prefs.edit().putInt("bottom_padding_level", value).apply()
 
     var keyHeightLevel: Int
         get() = prefs.getInt("key_height_level", 1) // 0=Compact, 1=Standard, 2=Tall
@@ -44,7 +82,7 @@ class AppPrefs(context: Context) {
         val current = getClipboardHistory().toMutableList()
         current.remove(clean)
         current.add(0, clean)
-        val trimmed = current.take(15)
+        val trimmed = current.take(20)
         val arr = JSONArray()
         trimmed.forEach { arr.put(it) }
         prefs.edit().putString("clip_history", arr.toString()).apply()
@@ -52,5 +90,26 @@ class AppPrefs(context: Context) {
 
     fun clearClipboard() {
         prefs.edit().putString("clip_history", "[]").apply()
+    }
+
+    fun getRecentEmojis(): List<String> {
+        val raw = prefs.getString("recent_emojis", "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun pushRecentEmoji(emoji: String) {
+        if (emoji.isBlank()) return
+        val current = getRecentEmojis().toMutableList()
+        current.remove(emoji)
+        current.add(0, emoji)
+        val trimmed = current.take(32)
+        val arr = JSONArray()
+        trimmed.forEach { arr.put(it) }
+        prefs.edit().putString("recent_emojis", arr.toString()).apply()
     }
 }

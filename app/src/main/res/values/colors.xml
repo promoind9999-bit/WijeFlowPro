@@ -16,7 +16,7 @@
     <color name="wf_text_secondary">#9AA3B2</color>
     <color name="wf_text_muted">#687182</color>
 
-    <!-- Keyboard World-Class Flat Minimal Dark Theme -->
+    <!-- Keyboard Graphite Dark Theme -->
     <color name="kb_dark_bg">#181B20</color>
     <color name="kb_dark_bar">#1E2229</color>
     <color name="kb_dark_divider">#262B34</color>
@@ -30,7 +30,17 @@
     <color name="kb_dark_text">#ECEFF4</color>
     <color name="kb_dark_hint">#7A8394</color>
 
-    <!-- Keyboard Clean Minimal Light Theme -->
+    <!-- Keyboard Pure OLED Black Theme -->
+    <color name="kb_oled_bg">#000000</color>
+    <color name="kb_oled_bar">#08090C</color>
+    <color name="kb_oled_divider">#1A1D24</color>
+    <color name="kb_oled_space">#171A21</color>
+    <color name="kb_oled_key_pressed">#232833</color>
+    <color name="kb_oled_card">#14171D</color>
+    <color name="kb_oled_text">#F4F6FA</color>
+    <color name="kb_oled_hint">#70798A</color>
+
+    <!-- Keyboard Warm Paper Light Theme -->
     <color name="kb_light_bg">#F1F3F6</color>
     <color name="kb_light_bar">#FFFFFF</color>
     <color name="kb_light_divider">#E2E6EC</color>
