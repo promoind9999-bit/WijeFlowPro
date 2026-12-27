@@ -11,10 +11,6 @@ import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
-import android.widget.FrameLayout
-import android.text.style.ForegroundColorSpan
-import android.text.Spanned
-import android.text.SpannableString
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -23,6 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -55,6 +52,7 @@ class QuickReplyImeService : InputMethodService() {
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var toolbarLayout: LinearLayout
+    private lateinit var toolbarDivider: View
     private lateinit var contentContainer: LinearLayout
     private var popupWindow: PopupWindow? = null
 
@@ -63,7 +61,7 @@ class QuickReplyImeService : InputMethodService() {
         override fun run() {
             if (isBackspaceHeld) {
                 currentInputConnection?.let { engine.backspace(it) }
-                handler.postDelayed(this, 55L)
+                handler.postDelayed(this, 52L)
             }
         }
     }
@@ -76,6 +74,30 @@ class QuickReplyImeService : InputMethodService() {
             if (panelMode == PanelMode.CLIPBOARD) renderContent()
         }
     }
+
+    // Mathematical Noto Sans Sinhala vector drawables — zero dotted circles anywhere
+    private val sinhalaVectorMap: Map<String, Int> = mapOf(
+        "ු" to R.drawable.sym_si_u,
+        "ූ" to R.drawable.sym_si_uu,
+        "ැ" to R.drawable.sym_si_ae,
+        "ෑ" to R.drawable.sym_si_aee,
+        "්" to R.drawable.sym_si_al,
+        "ි" to R.drawable.sym_si_i,
+        "ී" to R.drawable.sym_si_ii,
+        "ා" to R.drawable.sym_si_aa,
+        "ෙ" to R.drawable.sym_si_e,
+        "ේ" to R.drawable.sym_si_ee,
+        "ෛ" to R.drawable.sym_si_ai,
+        "ො" to R.drawable.sym_si_o,
+        "ෝ" to R.drawable.sym_si_oo,
+        "ෞ" to R.drawable.sym_si_au,
+        "ෘ" to R.drawable.sym_si_ru,
+        "ෟ" to R.drawable.sym_si_gayanukitta,
+        "ං" to R.drawable.sym_si_anusvara,
+        "ඃ" to R.drawable.sym_si_visarga,
+        "්‍ර" to R.drawable.sym_si_rakar,
+        "්‍ය" to R.drawable.sym_si_yans
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -113,7 +135,7 @@ class QuickReplyImeService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp(2), dp(2), dp(2), dp(6))
+            setPadding(0, 0, 0, dp(6))
         }
 
         toolbarLayout = LinearLayout(this).apply {
@@ -121,9 +143,16 @@ class QuickReplyImeService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
+                dp(42)
             )
-            setPadding(dp(6), dp(2), dp(6), dp(2))
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+        }
+
+        toolbarDivider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                1
+            )
         }
 
         contentContainer = LinearLayout(this).apply {
@@ -132,9 +161,11 @@ class QuickReplyImeService : InputMethodService() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
+            setPadding(dp(3), dp(5), dp(3), dp(2))
         }
 
         rootLayout.addView(toolbarLayout)
+        rootLayout.addView(toolbarDivider)
         rootLayout.addView(contentContainer)
 
         applyTheme()
@@ -146,17 +177,23 @@ class QuickReplyImeService : InputMethodService() {
     private fun isDark(): Boolean = prefs.darkKeyboardTheme
     private fun bgColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_bg else R.color.kb_light_bg)
     private fun barColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_bar else R.color.kb_light_bar)
-    private fun keyColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_key else R.color.kb_light_key)
-    private fun specialKeyColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_key_special else R.color.kb_light_key_special)
+    private fun dividerColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_divider else R.color.kb_light_divider)
+    private fun spaceColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_space else R.color.kb_light_space)
+    private fun cardColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_card else R.color.kb_light_card)
     private fun pressedKeyColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_key_pressed else R.color.kb_light_key_pressed)
+    private fun enterColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_enter else R.color.kb_light_enter)
+    private fun enterIconColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_enter_icon else R.color.kb_light_enter_icon)
     private fun textColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_text else R.color.kb_light_text)
     private fun hintColor() = ContextCompat.getColor(this, if (isDark()) R.color.kb_dark_hint else R.color.kb_light_hint)
     private fun accentColor() = ContextCompat.getColor(this, R.color.wf_emerald)
+    private fun amberColor() = ContextCompat.getColor(this, R.color.wf_amber)
+
+    private fun activeTabBg(): Int = if (isDark()) Color.parseColor("#282E38") else Color.parseColor("#E6ECF4")
 
     private fun keyHeightPx(): Int = when (prefs.keyHeightLevel) {
-        0 -> dp(44)
-        2 -> dp(54)
-        else -> dp(49)
+        0 -> dp(46)
+        2 -> dp(56)
+        else -> dp(51)
     }
 
     private fun isWhatsApp(): Boolean =
@@ -165,6 +202,7 @@ class QuickReplyImeService : InputMethodService() {
     private fun applyTheme() {
         rootLayout.setBackgroundColor(bgColor())
         toolbarLayout.setBackgroundColor(barColor())
+        toolbarDivider.setBackgroundColor(dividerColor())
     }
 
     private fun renderToolbar() {
@@ -173,17 +211,16 @@ class QuickReplyImeService : InputMethodService() {
         fun addLangTab(label: String, active: Boolean, onClick: () -> Unit) {
             val tv = TextView(this).apply {
                 text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (active) accentColor() else hintColor())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                typeface = if (active) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                setTextColor(if (active) textColor() else hintColor())
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                includeFontPadding = false
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                    marginStart = dp(2)
                     marginEnd = dp(2)
                 }
-                background = roundedDrawable(
-                    if (active) Color.argb(38, 0, 196, 154) else Color.TRANSPARENT,
-                    10f
-                )
+                background = roundedDrawable(if (active) activeTabBg() else Color.TRANSPARENT, 8f)
                 setOnClickListener {
                     haptic(it)
                     onClick()
@@ -198,13 +235,11 @@ class QuickReplyImeService : InputMethodService() {
                 setColorFilter(tintOverride ?: if (active) accentColor() else hintColor())
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                    marginStart = dp(2)
                     marginEnd = dp(2)
                 }
-                background = roundedDrawable(
-                    if (active) Color.argb(38, 0, 196, 154) else Color.TRANSPARENT,
-                    10f
-                )
+                background = roundedDrawable(if (active) activeTabBg() else Color.TRANSPARENT, 8f)
                 setOnClickListener {
                     haptic(it)
                     onClick()
@@ -234,7 +269,7 @@ class QuickReplyImeService : InputMethodService() {
         addIconTab(
             R.drawable.ic_bolt,
             panelMode == PanelMode.QUICK_REPLY,
-            if (panelMode == PanelMode.QUICK_REPLY) accentColor() else Color.parseColor("#FFB020")
+            if (panelMode == PanelMode.QUICK_REPLY) accentColor() else amberColor()
         ) {
             panelMode = if (panelMode == PanelMode.QUICK_REPLY) PanelMode.KEYS else PanelMode.QUICK_REPLY
             renderToolbar()
@@ -281,10 +316,10 @@ class QuickReplyImeService : InputMethodService() {
         }
 
         // Row 1
-        contentContainer.addView(buildKeyRow(rows[0], kh))
+        contentContainer.addView(buildKeyRow(rows[0], kh, topGapDp = 2))
 
         // Row 2
-        val row2 = buildKeyRow(rows[1], kh)
+        val row2 = buildKeyRow(rows[1], kh, topGapDp = 3)
         if (kbMode == KbMode.ENGLISH) {
             row2.setPadding(dp(16), 0, dp(16), 0)
         }
@@ -298,20 +333,20 @@ class QuickReplyImeService : InputMethodService() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(4)
+                topMargin = dp(3)
             }
         }
 
         if (kbMode == KbMode.SYMBOLS_1 || kbMode == KbMode.SYMBOLS_2) {
             val nextLabel = if (kbMode == KbMode.SYMBOLS_1) "=\\<" else "?123"
-            row3.addView(buildActionTextKey(nextLabel, 1.45f, kh) {
+            row3.addView(buildActionTextKey(nextLabel, 1.35f, kh) {
                 kbMode = if (kbMode == KbMode.SYMBOLS_1) KbMode.SYMBOLS_2 else KbMode.SYMBOLS_1
                 renderContent()
             })
         } else {
             row3.addView(buildActionIconKey(
                 R.drawable.ic_shift,
-                1.4f,
+                1.35f,
                 kh,
                 active = isShifted
             ) {
@@ -327,10 +362,10 @@ class QuickReplyImeService : InputMethodService() {
             row3.addView(buildCharKey(label, hint, 1f, kh))
         }
 
-        row3.addView(buildBackspaceKey(1.45f, kh))
+        row3.addView(buildBackspaceKey(1.35f, kh))
         contentContainer.addView(row3)
 
-        // Bottom Row
+        // Bottom Row (airy minimal pill design)
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -338,12 +373,13 @@ class QuickReplyImeService : InputMethodService() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(5)
+                topMargin = dp(4)
+                bottomMargin = dp(2)
             }
         }
 
         val symToggleLabel = if (kbMode == KbMode.SYMBOLS_1 || kbMode == KbMode.SYMBOLS_2) "ABC" else "?123"
-        bottomRow.addView(buildActionTextKey(symToggleLabel, 1.4f, kh) {
+        bottomRow.addView(buildActionTextKey(symToggleLabel, 1.32f, kh - dp(4)) {
             kbMode = if (kbMode == KbMode.SYMBOLS_1 || kbMode == KbMode.SYMBOLS_2) {
                 if (prefs.lastLanguage == "en") KbMode.ENGLISH else KbMode.SINHALA
             } else {
@@ -352,7 +388,7 @@ class QuickReplyImeService : InputMethodService() {
             renderContent()
         })
 
-        bottomRow.addView(buildActionIconKey(R.drawable.ic_globe, 1.1f, kh, active = false) {
+        bottomRow.addView(buildActionIconKey(R.drawable.ic_globe, 1.05f, kh - dp(4), active = false) {
             kbMode = if (kbMode == KbMode.SINHALA) {
                 prefs.lastLanguage = "en"
                 KbMode.ENGLISH
@@ -365,21 +401,21 @@ class QuickReplyImeService : InputMethodService() {
             renderContent()
         })
 
-        bottomRow.addView(buildCharKey(",", null, 0.85f, kh))
+        bottomRow.addView(buildCharKey(",", null, 0.78f, kh - dp(4)))
 
         val spaceLabel = when (kbMode) {
             KbMode.SINHALA -> "සිංහල"
             KbMode.ENGLISH -> "English"
             else -> "space"
         }
-        bottomRow.addView(buildSpaceKey(spaceLabel, 3.6f, kh))
-        bottomRow.addView(buildCharKey(".", null, 0.85f, kh))
-        bottomRow.addView(buildEnterKey(1.45f, kh))
+        bottomRow.addView(buildSpaceKey(spaceLabel, 3.85f, kh - dp(8)))
+        bottomRow.addView(buildCharKey(".", null, 0.78f, kh - dp(4)))
+        bottomRow.addView(buildEnterKey(1.38f, kh - dp(8)))
 
         contentContainer.addView(bottomRow)
     }
 
-    private fun buildKeyRow(keys: List<String>, heightPx: Int): LinearLayout {
+    private fun buildKeyRow(keys: List<String>, heightPx: Int, topGapDp: Int): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -387,7 +423,7 @@ class QuickReplyImeService : InputMethodService() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(4)
+                topMargin = dp(topGapDp)
             }
         }
         keys.forEach { label ->
@@ -399,75 +435,87 @@ class QuickReplyImeService : InputMethodService() {
         return row
     }
 
-    private val standaloneVowelMarks = setOf(
-        "ු", "ූ", "ැ", "ෑ", "්", "ි", "ී", "ා", "ෙ", "ේ", "ෛ", "ො", "ෝ", "ෞ", "ෘ", "ෟ", "ං", "ඃ", "්‍ර", "්‍ය"
-    )
-
-    private fun cleanSinhalaLabel(label: String): CharSequence {
-        if (label in standaloneVowelMarks) {
-            val sp = SpannableString("\u25CC$label")
-            sp.setSpan(
-                ForegroundColorSpan(Color.TRANSPARENT),
-                0,
-                1,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-            return sp
-        }
-        return label
-    }
-
     @SuppressLint("ClickableViewAccessibility")
     private fun buildCharKey(label: String, hint: String?, weight: Float, heightPx: Int): View {
-        val isVowelMark = label in standaloneVowelMarks
+        val vecRes = if (kbMode == KbMode.SINHALA) sinhalaVectorMap[label] else null
+
         val container = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
+                marginStart = dp(1)
+                marginEnd = dp(1)
             }
-            background = roundedDrawable(keyColor(), 9f)
+            background = null
         }
 
-        val tv = TextView(this).apply {
-            text = if (kbMode == KbMode.SINHALA) cleanSinhalaLabel(label) else label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kbMode == KbMode.SINHALA) (if (isVowelMark) 22f else 19f) else 19f)
-            setTextColor(textColor())
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                Gravity.CENTER
-            )
-        }
-        container.addView(tv)
-
-        if (!hint.isNullOrEmpty()) {
-            val hintView = TextView(this).apply {
-                text = cleanSinhalaLabel(hint)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-                setTextColor(hintColor())
-                gravity = Gravity.END or Gravity.TOP
+        if (vecRes != null) {
+            val iv = ImageView(this).apply {
+                setImageResource(vecRes)
+                setColorFilter(textColor())
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+            }
+            container.addView(iv)
+        } else {
+            val tv = TextView(this).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kbMode == KbMode.SINHALA) 19f else 20.5f)
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                setTextColor(textColor())
+                gravity = Gravity.CENTER
                 includeFontPadding = false
-                setPadding(0, dp(3), dp(5), 0)
                 layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.END or Gravity.TOP
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER
                 )
             }
-            container.addView(hintView)
+            container.addView(tv)
+        }
+
+        if (!hint.isNullOrEmpty()) {
+            val hintVec = sinhalaVectorMap[hint]
+            if (hintVec != null) {
+                val hintIv = ImageView(this).apply {
+                    setImageResource(hintVec)
+                    setColorFilter(hintColor())
+                    alpha = 0.62f
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    layoutParams = FrameLayout.LayoutParams(dp(10), dp(10), Gravity.END or Gravity.TOP).apply {
+                        topMargin = dp(4)
+                        marginEnd = dp(3)
+                    }
+                }
+                container.addView(hintIv)
+            } else {
+                val hintTv = TextView(this).apply {
+                    text = hint
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+                    setTextColor(hintColor())
+                    alpha = 0.62f
+                    gravity = Gravity.END or Gravity.TOP
+                    includeFontPadding = false
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.END or Gravity.TOP
+                    ).apply {
+                        topMargin = dp(3)
+                        marginEnd = dp(3)
+                    }
+                }
+                container.addView(hintTv)
+            }
         }
 
         container.setOnTouchListener { v, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    v.background = roundedDrawable(pressedKeyColor(), 9f)
+                    v.background = roundedDrawable(pressedKeyColor(), 10f)
                     haptic(v)
                     false
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.background = roundedDrawable(keyColor(), 9f)
+                    v.background = null
                     false
                 }
                 else -> false
@@ -507,23 +555,40 @@ class QuickReplyImeService : InputMethodService() {
         popupWindow?.dismiss()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(4), dp(6), dp(4))
-            background = roundedDrawable(pressedKeyColor(), 12f, accentColor())
+            background = roundedDrawable(
+                cardColor(),
+                14f,
+                if (isDark()) Color.parseColor("#384050") else Color.parseColor("#D0D7E2")
+            )
         }
         alts.forEach { alt ->
-            val btn = TextView(this).apply {
-                text = if (alt == "‍") "ZWJ" else alt
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (alt == "‍") 11f else 19f)
-                setTextColor(textColor())
-                gravity = Gravity.CENTER
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                setOnClickListener {
-                    haptic(it)
-                    currentInputConnection?.let { ic -> engine.commit(ic, alt) }
-                    popupWindow?.dismiss()
+            val vecRes = sinhalaVectorMap[alt]
+            val itemView: View = if (vecRes != null) {
+                ImageView(this).apply {
+                    setImageResource(vecRes)
+                    setColorFilter(textColor())
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(42))
+                }
+            } else {
+                TextView(this).apply {
+                    text = if (alt == "\u200D") "ZWJ" else alt
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (alt == "\u200D") 11f else 19f)
+                    setTextColor(textColor())
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
                 }
             }
-            row.addView(btn)
+            itemView.setOnClickListener {
+                haptic(it)
+                currentInputConnection?.let { ic -> engine.commit(ic, alt) }
+                popupWindow?.dismiss()
+            }
+            row.addView(itemView)
         }
         popupWindow = PopupWindow(
             row,
@@ -536,62 +601,104 @@ class QuickReplyImeService : InputMethodService() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun buildSpaceKey(label: String, weight: Float, heightPx: Int): View {
-        return TextView(this).apply {
+        val tv = TextView(this).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             setTextColor(hintColor())
             gravity = Gravity.CENTER
+            includeFontPadding = false
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
+                marginStart = dp(4)
+                marginEnd = dp(4)
             }
-            background = roundedDrawable(keyColor(), 9f)
-            setOnClickListener {
-                haptic(it)
-                currentInputConnection?.commitText(" ", 1)
+            background = roundedDrawable(spaceColor(), 10f)
+        }
+        tv.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    haptic(v)
+                    false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.background = roundedDrawable(spaceColor(), 10f)
+                    false
+                }
+                else -> false
             }
         }
+        tv.setOnClickListener {
+            currentInputConnection?.commitText(" ", 1)
+        }
+        return tv
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun buildActionTextKey(label: String, weight: Float, heightPx: Int, onClick: () -> Unit): View {
-        return TextView(this).apply {
+        val tv = TextView(this).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(textColor())
             gravity = Gravity.CENTER
+            includeFontPadding = false
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
+                marginStart = dp(1)
+                marginEnd = dp(1)
             }
-            background = roundedDrawable(specialKeyColor(), 9f)
-            setOnClickListener {
-                haptic(it)
-                onClick()
+            background = null
+        }
+        tv.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    haptic(v)
+                    false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.background = null
+                    false
+                }
+                else -> false
             }
         }
+        tv.setOnClickListener { onClick() }
+        return tv
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun buildActionIconKey(iconRes: Int, weight: Float, heightPx: Int, active: Boolean, onClick: () -> Unit): View {
-        return ImageView(this).apply {
+        val defaultBg = if (active) Color.argb(42, 94, 194, 183) else Color.TRANSPARENT
+        val iv = ImageView(this).apply {
             setImageResource(iconRes)
             setColorFilter(if (active) accentColor() else textColor())
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(11), dp(11), dp(11), dp(11))
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
                 marginStart = dp(2)
                 marginEnd = dp(2)
             }
-            background = roundedDrawable(
-                if (active) Color.argb(45, 0, 196, 154) else specialKeyColor(),
-                9f
-            )
-            setOnClickListener {
-                haptic(it)
-                onClick()
+            background = if (active) roundedDrawable(defaultBg, 10f) else null
+        }
+        iv.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.background = roundedDrawable(pressedKeyColor(), 10f)
+                    haptic(v)
+                    false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.background = if (active) roundedDrawable(defaultBg, 10f) else null
+                    false
+                }
+                else -> false
             }
         }
+        iv.setOnClickListener { onClick() }
+        return iv
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -600,16 +707,16 @@ class QuickReplyImeService : InputMethodService() {
             setImageResource(R.drawable.ic_backspace)
             setColorFilter(textColor())
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(11), dp(11), dp(11), dp(11))
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
                 marginStart = dp(2)
                 marginEnd = dp(2)
             }
-            background = roundedDrawable(specialKeyColor(), 9f)
+            background = null
             setOnTouchListener { v, event ->
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        v.background = roundedDrawable(pressedKeyColor(), 9f)
+                        v.background = roundedDrawable(pressedKeyColor(), 10f)
                         haptic(v)
                         currentInputConnection?.let { engine.backspace(it) }
                         isBackspaceHeld = true
@@ -617,7 +724,7 @@ class QuickReplyImeService : InputMethodService() {
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        v.background = roundedDrawable(specialKeyColor(), 9f)
+                        v.background = null
                         isBackspaceHeld = false
                         handler.removeCallbacks(repeatBackspaceRunnable)
                         true
@@ -628,22 +735,35 @@ class QuickReplyImeService : InputMethodService() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun buildEnterKey(weight: Float, heightPx: Int): View {
-        return ImageView(this).apply {
+        val iv = ImageView(this).apply {
             setImageResource(R.drawable.ic_enter)
-            setColorFilter(Color.parseColor("#071310"))
+            setColorFilter(enterIconColor())
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(10), dp(10), dp(10), dp(10))
             layoutParams = LinearLayout.LayoutParams(0, heightPx, weight).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
+                marginStart = dp(4)
+                marginEnd = dp(4)
             }
-            background = roundedDrawable(accentColor(), 24f)
-            setOnClickListener {
-                haptic(it)
-                sendEnterOrAction()
+            background = roundedDrawable(enterColor(), 26f)
+        }
+        iv.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.alpha = 0.8f
+                    haptic(v)
+                    false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.alpha = 1f
+                    false
+                }
+                else -> false
             }
         }
+        iv.setOnClickListener { sendEnterOrAction() }
+        return iv
     }
 
     private fun sendEnterOrAction() {
@@ -661,16 +781,15 @@ class QuickReplyImeService : InputMethodService() {
 
     // ---------- Quick Reply Panel ----------
     private fun renderQuickReplyPanel() {
-        val panelHeight = (keyHeightPx() * 4) + dp(18)
+        val panelHeight = (keyHeightPx() * 4) + dp(12)
 
-        // Category horizontal chips
         val chipScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(38)
             )
-            setPadding(dp(4), dp(4), dp(4), dp(2))
+            setPadding(dp(6), dp(2), dp(6), dp(2))
         }
         val chipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -685,14 +804,14 @@ class QuickReplyImeService : InputMethodService() {
             val chip = TextView(this).apply {
                 text = if (cat == "Pinned") "📌 Pinned" else cat
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (selected) Color.parseColor("#071310") else textColor())
+                typeface = if (selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                setTextColor(if (selected) enterIconColor() else textColor())
                 setPadding(dp(12), dp(5), dp(12), dp(5))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(6) }
-                background = roundedDrawable(if (selected) accentColor() else keyColor(), 18f)
+                background = roundedDrawable(if (selected) enterColor() else spaceColor(), 18f)
                 setOnClickListener {
                     haptic(it)
                     activeQuickCategory = cat
@@ -704,7 +823,6 @@ class QuickReplyImeService : InputMethodService() {
         chipScroll.addView(chipRow)
         contentContainer.addView(chipScroll)
 
-        // Auto-send indicator banner
         val waActive = isWhatsApp() && prefs.autoSendWhatsApp
         val statusBar = TextView(this).apply {
             text = if (waActive) {
@@ -749,9 +867,9 @@ class QuickReplyImeService : InputMethodService() {
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(6) }
                     background = roundedDrawable(
-                        keyColor(),
+                        cardColor(),
                         12f,
-                        if (item.isPinned) Color.argb(120, 0, 196, 154) else Color.TRANSPARENT
+                        if (item.isPinned) Color.argb(120, 94, 194, 183) else Color.TRANSPARENT
                     )
                     setOnClickListener {
                         haptic(it)
@@ -775,7 +893,7 @@ class QuickReplyImeService : InputMethodService() {
                 val titleTv = TextView(this).apply {
                     text = if (item.isPinned) "📌 ${item.title}" else item.title
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    typeface = Typeface.DEFAULT_BOLD
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setTextColor(textColor())
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
@@ -785,7 +903,7 @@ class QuickReplyImeService : InputMethodService() {
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(if (waActive) accentColor() else hintColor())
                     setPadding(dp(7), dp(2), dp(7), dp(2))
-                    background = roundedDrawable(specialKeyColor(), 8f)
+                    background = roundedDrawable(spaceColor(), 8f)
                 }
                 topLine.addView(titleTv)
                 topLine.addView(badge)
@@ -810,7 +928,7 @@ class QuickReplyImeService : InputMethodService() {
 
     // ---------- Clipboard Panel ----------
     private fun renderClipboardPanel() {
-        val panelHeight = (keyHeightPx() * 4) + dp(18)
+        val panelHeight = (keyHeightPx() * 4) + dp(12)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -819,7 +937,7 @@ class QuickReplyImeService : InputMethodService() {
         val title = TextView(this).apply {
             text = "Recent Clipboard"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(textColor())
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -869,7 +987,7 @@ class QuickReplyImeService : InputMethodService() {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(6) }
-                    background = roundedDrawable(keyColor(), 10f)
+                    background = roundedDrawable(cardColor(), 10f)
                     setOnClickListener {
                         haptic(it)
                         currentInputConnection?.commitText(clip, 1)
@@ -884,7 +1002,7 @@ class QuickReplyImeService : InputMethodService() {
 
     // ---------- Emoji Panel ----------
     private fun renderEmojiPanel() {
-        val panelHeight = (keyHeightPx() * 4) + dp(18)
+        val panelHeight = (keyHeightPx() * 4) + dp(12)
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,

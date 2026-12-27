@@ -9,7 +9,7 @@ object WijesekeraLayout {
         listOf("ං", "ජ", "ඩ", "ඉ", "බ", "ප", "ල", "ග")
     )
 
-    // Sinhala Wijesekera Shift layer (edit any key here if your preferred mobile variant differs)
+    // Sinhala Wijesekera Shift layer matching user's Helakuru reference layout
     val sinhalaShift: List<List<String>> = listOf(
         listOf("ූ", "උ", "ෑ", "ඍ", "ඔ", "ශ", "ඹ", "ෂ", "ධ", "ඡ"),
         listOf("්‍ර", "ී", "ෘ", "ෆ", "ඨ", "ඤ", "්‍ය", "ණ", "ඛ", "ථ"),
@@ -36,8 +36,8 @@ object WijesekeraLayout {
         "ජ" to listOf("ඦ", "ඣ"),
         "ඩ" to listOf("ඬ", "ඪ"),
         "ග" to listOf("ඟ", "ඝ", "ග්‍ර"),
-        "ං" to listOf("ඃ", "ඃ"),
-        "්" to listOf("්‍ර", "්‍ය", "‍"),
+        "ං" to listOf("ඃ"),
+        "්" to listOf("්‍ර", "්‍ය", "\u200D"),
         "ය" to listOf("්‍ය", "යු"),
         "ා" to listOf("ැ", "ෑ", "ෟ", "ෘ"),
         "ෙ" to listOf("ේ", "ෛ", "ො", "ෝ", "ෞ")
@@ -54,25 +54,25 @@ object WijesekeraLayout {
         row.map { it.uppercase() }
     }
 
-    // Symbols Page 1 (exact match to screenshot #3)
+    // Symbols Page 1
     val symbolsPage1: List<List<String>> = listOf(
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
         listOf("@", "#", "$", "%", "&", "*", "-", "=", "(", ")"),
         listOf("!", "\"", "'", ":", ";", "/", "?")
     )
 
-    // Symbols Page 2 (exact match to screenshot #4)
+    // Symbols Page 2
     val symbolsPage2: List<List<String>> = listOf(
         listOf("~", "±", "×", "÷", "•", "°", "`", "´", "{", "}"),
         listOf("©", "£", "€", "^", "®", "¥", "_", "+", "[", "]"),
         listOf("¡", "<", ">", "¢", "|", "\\", "¿")
     )
 
-    // Business & Everyday Quick Emojis
+    // Business & Everyday Quick Emojis (deduplicated)
     val quickEmojis: List<String> = listOf(
         "👍", "🙏", "😊", "❤️", "🔥", "🎉", "✅", "📦",
         "💰", "📍", "📞", "⏰", "✨", "🤝", "👌", "💬",
-        "😁", "🥰", "🤩", "🙏", "💯", "🚀", "🛒", "💳",
-        "🚚", "📌", "⚠️", "⭐", "😎", "🫶", "🙏🏽", "👋"
+        "😁", "🥰", "🤩", "💯", "🚀", "🛒", "💳", "🚚",
+        "📌", "⚠️", "⭐", "😎", "🫶", "🙏🏽", "👋", "💡"
     )
 }
