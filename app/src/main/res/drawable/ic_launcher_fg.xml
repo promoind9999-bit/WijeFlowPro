@@ -4,13 +4,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Lightning Quick Reply Bolt -->
+    <!-- Sleek geometric D monogram -->
     <path
-        android:fillColor="#00C49A"
-        android:pathData="M58,24L34,58h17l-3,26 26,-34H57z" />
-    <!-- Subtle keyboard key bar underneath -->
+        android:fillColor="#00000000"
+        android:strokeColor="#6DC4BA"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M39,31 H52 C66.5,31 74,40.5 74,54 C74,67.5 66.5,77 52,77 H39 Z" />
+    <!-- Subtle keycap accent dot -->
     <path
-        android:fillColor="#F4F6FA"
-        android:fillAlpha="0.85"
-        android:pathData="M34,82h40v4h-40z" />
+        android:fillColor="#F5B041"
+        android:pathData="M52,50 A4,4 0 1,0 52,58 A4,4 0 1,0 52,50 Z" />
 </vector>

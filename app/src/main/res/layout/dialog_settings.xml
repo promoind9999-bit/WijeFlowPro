@@ -97,16 +97,34 @@
                 android:layout_weight="1"
                 android:text="Graphite"
                 android:textColor="@color/wf_text_primary"
-                android:textSize="13sp" />
+                android:textSize="11.5sp" />
 
             <RadioButton
                 android:id="@+id/rbThemeOled"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="OLED Black"
+                android:text="OLED"
                 android:textColor="@color/wf_text_primary"
-                android:textSize="13sp" />
+                android:textSize="11.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbThemeIndigo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Indigo"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="11.5sp" />
+
+            <RadioButton
+                android:id="@+id/rbThemeForest"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Forest"
+                android:textColor="@color/wf_text_primary"
+                android:textSize="11.5sp" />
 
             <RadioButton
                 android:id="@+id/rbThemeLight"
@@ -115,7 +133,7 @@
                 android:layout_weight="1"
                 android:text="Light"
                 android:textColor="@color/wf_text_primary"
-                android:textSize="13sp" />
+                android:textSize="11.5sp" />
         </RadioGroup>
 
         <TextView
@@ -212,6 +230,20 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Double-Space Inserts Period (. )"
+            android:textColor="@color/wf_text_primary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swAutoCap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Smart Auto-Capitalize (English)"
+            android:textColor="@color/wf_text_primary" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swGhostClip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Ghost Clipboard (Auto-Clear 60m)"
             android:textColor="@color/wf_text_primary" />
 
         <TextView
@@ -433,7 +465,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.06"
-                android:text="DBord  •  v1.4"
+                android:text="DBord  •  v1.6"
                 android:textColor="@color/wf_text_secondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />

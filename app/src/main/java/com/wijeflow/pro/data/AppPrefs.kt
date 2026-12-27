@@ -3,6 +3,7 @@ package com.wijeflow.pro.data
 import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
+import org.json.JSONObject
 
 class AppPrefs(context: Context) {
     private val prefs: SharedPreferences =
@@ -12,14 +13,13 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean("auto_send_wa", true)
         set(value) = prefs.edit().putBoolean("auto_send_wa", value).apply()
 
-    // Backwards-compatible flag kept synced with kbTheme
     var darkKeyboardTheme: Boolean
         get() = kbTheme != "light"
         set(value) {
             kbTheme = if (value) "graphite" else "light"
         }
 
-    // "graphite" | "oled" | "light"
+    // "graphite" | "oled" | "indigo" | "forest" | "light"
     var kbTheme: String
         get() = prefs.getString("kb_theme", if (prefs.getBoolean("dark_kb_theme", true)) "graphite" else "light") ?: "graphite"
         set(value) = prefs.edit()
@@ -62,6 +62,14 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean("double_space_period", true)
         set(value) = prefs.edit().putBoolean("double_space_period", value).apply()
 
+    var ghostClipboardEnabled: Boolean
+        get() = prefs.getBoolean("ghost_clipboard_enabled", true)
+        set(value) = prefs.edit().putBoolean("ghost_clipboard_enabled", value).apply()
+
+    var smartAutoCap: Boolean
+        get() = prefs.getBoolean("smart_auto_cap", true)
+        set(value) = prefs.edit().putBoolean("smart_auto_cap", value).apply()
+
     // "off" | "left" | "right"
     var oneHandMode: String
         get() = prefs.getString("one_hand_mode", "off") ?: "off"
@@ -73,7 +81,7 @@ class AppPrefs(context: Context) {
         set(value) = prefs.edit().putInt("bottom_padding_level", value).apply()
 
     var keyHeightLevel: Int
-        get() = prefs.getInt("key_height_level", 1) // 0=Compact, 1=Standard, 2=Tall
+        get() = prefs.getInt("key_height_level", 1)
         set(value) = prefs.edit().putInt("key_height_level", value).apply()
 
     var lastLanguage: String
@@ -82,23 +90,51 @@ class AppPrefs(context: Context) {
 
     fun getClipboardHistory(): List<String> {
         val raw = prefs.getString("clip_history", "[]") ?: "[]"
-        return try {
+        val now = System.currentTimeMillis()
+        val maxAgeMs = 60L * 60L * 1000L // Ghost Clipboard: 60 minutes auto-expire
+        val validItems = mutableListOf<String>()
+        val keptJson = JSONArray()
+        var mutated = false
+        try {
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { arr.getString(it) }
+            for (i in 0 until arr.length()) {
+                val elem = arr.opt(i)
+                if (elem is JSONObject) {
+                    val t = elem.optString("text", "")
+                    val ts = elem.optLong("ts", now)
+                    if (t.isNotBlank() && (!ghostClipboardEnabled || (now - ts) <= maxAgeMs)) {
+                        validItems.add(t)
+                        keptJson.put(elem)
+                    } else {
+                        mutated = true
+                    }
+                } else if (elem is String && elem.isNotBlank()) {
+                    validItems.add(elem)
+                    keptJson.put(JSONObject().put("text", elem).put("ts", now))
+                    mutated = true
+                }
+            }
+            if (mutated) {
+                prefs.edit().putString("clip_history", keptJson.toString()).apply()
+            }
         } catch (_: Exception) {
-            emptyList()
+            return emptyList()
         }
+        return validItems
     }
 
     fun pushClipboard(text: String) {
         val clean = text.trim()
         if (clean.isEmpty() || clean.length > 1000) return
+        val now = System.currentTimeMillis()
         val current = getClipboardHistory().toMutableList()
         current.remove(clean)
         current.add(0, clean)
         val trimmed = current.take(20)
         val arr = JSONArray()
-        trimmed.forEach { arr.put(it) }
+        trimmed.forEach {
+            arr.put(JSONObject().put("text", it).put("ts", now))
+        }
         prefs.edit().putString("clip_history", arr.toString()).apply()
     }
 

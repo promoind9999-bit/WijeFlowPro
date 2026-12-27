@@ -40,6 +40,26 @@
     <color name="kb_oled_text">#F4F6FA</color>
     <color name="kb_oled_hint">#70798A</color>
 
+    <!-- Keyboard Midnight Indigo Signature Theme -->
+    <color name="kb_indigo_bg">#111524</color>
+    <color name="kb_indigo_bar">#161B2E</color>
+    <color name="kb_indigo_divider">#232B45</color>
+    <color name="kb_indigo_space">#1D243C</color>
+    <color name="kb_indigo_key_pressed">#283252</color>
+    <color name="kb_indigo_card">#1B2238</color>
+    <color name="kb_indigo_text">#EEF2FF</color>
+    <color name="kb_indigo_hint">#7D88A8</color>
+
+    <!-- Keyboard Deep Forest Signature Theme -->
+    <color name="kb_forest_bg">#0E1916</color>
+    <color name="kb_forest_bar">#13221E</color>
+    <color name="kb_forest_divider">#1E332D</color>
+    <color name="kb_forest_space">#192B26</color>
+    <color name="kb_forest_key_pressed">#233C35</color>
+    <color name="kb_forest_card">#162722</color>
+    <color name="kb_forest_text">#ECF7F3</color>
+    <color name="kb_forest_hint">#769188</color>
+
     <!-- Keyboard Warm Paper Light Theme -->
     <color name="kb_light_bg">#F1F3F6</color>
     <color name="kb_light_bar">#FFFFFF</color>

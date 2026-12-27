@@ -232,11 +232,15 @@ class MainActivity : AppCompatActivity() {
         fun refreshPreview() {
             val isLight = prefs.kbTheme == "light"
             val isOled = prefs.kbTheme == "oled"
+            val isIndigo = prefs.kbTheme == "indigo"
+            val isForest = prefs.kbTheme == "forest"
             val bg = ContextCompat.getColor(
                 this,
                 when {
                     isLight -> R.color.kb_light_bg
                     isOled -> R.color.kb_oled_bg
+                    isIndigo -> R.color.kb_indigo_bg
+                    isForest -> R.color.kb_forest_bg
                     else -> R.color.kb_dark_bg
                 }
             )
@@ -245,6 +249,8 @@ class MainActivity : AppCompatActivity() {
                 when {
                     isLight -> R.color.kb_light_space
                     isOled -> R.color.kb_oled_space
+                    isIndigo -> R.color.kb_indigo_space
+                    isForest -> R.color.kb_forest_space
                     else -> R.color.kb_dark_space
                 }
             )
@@ -253,6 +259,8 @@ class MainActivity : AppCompatActivity() {
                 when {
                     isLight -> R.color.kb_light_text
                     isOled -> R.color.kb_oled_text
+                    isIndigo -> R.color.kb_indigo_text
+                    isForest -> R.color.kb_forest_text
                     else -> R.color.kb_dark_text
                 }
             )
@@ -261,6 +269,8 @@ class MainActivity : AppCompatActivity() {
                 when {
                     isLight -> R.color.kb_light_hint
                     isOled -> R.color.kb_oled_hint
+                    isIndigo -> R.color.kb_indigo_hint
+                    isForest -> R.color.kb_forest_hint
                     else -> R.color.kb_dark_hint
                 }
             )
@@ -300,6 +310,8 @@ class MainActivity : AppCompatActivity() {
 
         when (prefs.kbTheme) {
             "oled" -> b.rbThemeOled.isChecked = true
+            "indigo" -> b.rbThemeIndigo.isChecked = true
+            "forest" -> b.rbThemeForest.isChecked = true
             "light" -> b.rbThemeLight.isChecked = true
             else -> b.rbThemeGraphite.isChecked = true
         }
@@ -314,6 +326,8 @@ class MainActivity : AppCompatActivity() {
         b.swSuggestions.isChecked = prefs.suggestionsEnabled
         b.swKeyPreview.isChecked = prefs.keyPreviewEnabled
         b.swDoubleSpace.isChecked = prefs.doubleSpacePeriod
+        b.swAutoCap.isChecked = prefs.smartAutoCap
+        b.swGhostClip.isChecked = prefs.ghostClipboardEnabled
 
         when (prefs.hapticLevel) {
             0 -> b.rbHapOff.isChecked = true
@@ -342,6 +356,8 @@ class MainActivity : AppCompatActivity() {
         b.rgTheme.setOnCheckedChangeListener { _, checkedId ->
             prefs.kbTheme = when (checkedId) {
                 b.rbThemeOled.id -> "oled"
+                b.rbThemeIndigo.id -> "indigo"
+                b.rbThemeForest.id -> "forest"
                 b.rbThemeLight.id -> "light"
                 else -> "graphite"
             }
@@ -364,6 +380,8 @@ class MainActivity : AppCompatActivity() {
         b.swSuggestions.setOnCheckedChangeListener { _, checked -> prefs.suggestionsEnabled = checked }
         b.swKeyPreview.setOnCheckedChangeListener { _, checked -> prefs.keyPreviewEnabled = checked }
         b.swDoubleSpace.setOnCheckedChangeListener { _, checked -> prefs.doubleSpacePeriod = checked }
+        b.swAutoCap.setOnCheckedChangeListener { _, checked -> prefs.smartAutoCap = checked }
+        b.swGhostClip.setOnCheckedChangeListener { _, checked -> prefs.ghostClipboardEnabled = checked }
 
         b.rgHaptic.setOnCheckedChangeListener { _, checkedId ->
             prefs.hapticLevel = when (checkedId) {

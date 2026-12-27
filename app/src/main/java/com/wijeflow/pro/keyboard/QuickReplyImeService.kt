@@ -34,6 +34,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import com.wijeflow.pro.R
 import com.wijeflow.pro.data.AppPrefs
 import com.wijeflow.pro.data.QuickReplyDatabase
@@ -66,6 +67,12 @@ class QuickReplyImeService : InputMethodService() {
     private var currentSuggestions: List<String> = emptyList()
     private var detectedOtp: String? = null
     private var showSuggestionsInBar = false
+    private val undoStack = ArrayDeque<String>()
+    private var lastDeletedForChip: String? = null
+    private var activeCalc: SmartTools.CalcResult? = null
+    private var activeCurrency: Pair<String, List<String>>? = null
+    private var activeAtTrigger: Pair<String, List<Pair<String, String>>>? = null
+    private val dotLongPressAlts = listOf(".com", ".lk", "@gmail.com", ".net", ".org")
 
     // Double-tap tracking
     private var lastSpaceTapTime = 0L
@@ -79,6 +86,7 @@ class QuickReplyImeService : InputMethodService() {
     private lateinit var contentContainer: LinearLayout
     private var keyRowsWrapper: LinearLayout? = null
     private var vibrator: Vibrator? = null
+    private var sinhalaTypeface: Typeface? = null
     // Cached drawables per theme to eliminate allocation overhead during fast rolling typing
     private var cachedPressedKeyBg: GradientDrawable? = null
     private var cachedSpaceBg: GradientDrawable? = null
@@ -149,6 +157,11 @@ class QuickReplyImeService : InputMethodService() {
         prefs = AppPrefs(this)
         db = QuickReplyDatabase(this)
         predictor = WordPredictor(this)
+        sinhalaTypeface = try {
+            ResourcesCompat.getFont(this, R.font.noto_sans_sinhala_regular)
+        } catch (_: Exception) {
+            null
+        }
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
@@ -178,6 +191,10 @@ class QuickReplyImeService : InputMethodService() {
         panelMode = PanelMode.KEYS
         showSuggestionsInBar = false
         currentSuggestions = emptyList()
+        activeCalc = null
+        activeCurrency = null
+        activeAtTrigger = null
+        lastDeletedForChip = null
         kbMode = if (prefs.lastLanguage == "en") KbMode.ENGLISH else KbMode.SINHALA
         try {
             val latestClip = clipboardManager?.primaryClip?.getItemAt(0)?.text?.toString()
@@ -243,6 +260,11 @@ class QuickReplyImeService : InputMethodService() {
         mainColumn.addView(toolbarLayout)
         mainColumn.addView(toolbarDivider)
         mainColumn.addView(contentContainer)
+        val topHairline = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+            setBackgroundColor(if (isLight()) Color.argb(24, 0, 0, 0) else Color.argb(22, 255, 255, 255))
+        }
+        rootLayout.addView(topHairline)
         rootLayout.addView(oneHandRow)
 
         applyThemeAndLayout()
@@ -254,12 +276,16 @@ class QuickReplyImeService : InputMethodService() {
     // ---------- Theme & Accent Helpers ----------
     private fun isLight(): Boolean = prefs.kbTheme == "light"
     private fun isOled(): Boolean = prefs.kbTheme == "oled"
+    private fun isIndigo(): Boolean = prefs.kbTheme == "indigo"
+    private fun isForest(): Boolean = prefs.kbTheme == "forest"
 
     private fun bgColor(): Int = ContextCompat.getColor(
         this,
         when {
             isLight() -> R.color.kb_light_bg
             isOled() -> R.color.kb_oled_bg
+            isIndigo() -> R.color.kb_indigo_bg
+            isForest() -> R.color.kb_forest_bg
             else -> R.color.kb_dark_bg
         }
     )
@@ -269,6 +295,8 @@ class QuickReplyImeService : InputMethodService() {
         when {
             isLight() -> R.color.kb_light_bar
             isOled() -> R.color.kb_oled_bar
+            isIndigo() -> R.color.kb_indigo_bar
+            isForest() -> R.color.kb_forest_bar
             else -> R.color.kb_dark_bar
         }
     )
@@ -278,6 +306,8 @@ class QuickReplyImeService : InputMethodService() {
         when {
             isLight() -> R.color.kb_light_divider
             isOled() -> R.color.kb_oled_divider
+            isIndigo() -> R.color.kb_indigo_divider
+            isForest() -> R.color.kb_forest_divider
             else -> R.color.kb_dark_divider
         }
     )
@@ -287,6 +317,8 @@ class QuickReplyImeService : InputMethodService() {
         when {
             isLight() -> R.color.kb_light_space
             isOled() -> R.color.kb_oled_space
+            isIndigo() -> R.color.kb_indigo_space
+            isForest() -> R.color.kb_forest_space
             else -> R.color.kb_dark_space
         }
     )
@@ -296,6 +328,8 @@ class QuickReplyImeService : InputMethodService() {
         when {
             isLight() -> R.color.kb_light_card
             isOled() -> R.color.kb_oled_card
+            isIndigo() -> R.color.kb_indigo_card
+            isForest() -> R.color.kb_forest_card
             else -> R.color.kb_dark_card
         }
     )
@@ -305,6 +339,8 @@ class QuickReplyImeService : InputMethodService() {
         when {
             isLight() -> R.color.kb_light_key_pressed
             isOled() -> R.color.kb_oled_key_pressed
+            isIndigo() -> R.color.kb_indigo_key_pressed
+            isForest() -> R.color.kb_forest_key_pressed
             else -> R.color.kb_dark_key_pressed
         }
     )
@@ -314,6 +350,8 @@ class QuickReplyImeService : InputMethodService() {
         when {
             isLight() -> R.color.kb_light_text
             isOled() -> R.color.kb_oled_text
+            isIndigo() -> R.color.kb_indigo_text
+            isForest() -> R.color.kb_forest_text
             else -> R.color.kb_dark_text
         }
     )
@@ -323,6 +361,8 @@ class QuickReplyImeService : InputMethodService() {
         when {
             isLight() -> R.color.kb_light_hint
             isOled() -> R.color.kb_oled_hint
+            isIndigo() -> R.color.kb_indigo_hint
+            isForest() -> R.color.kb_forest_hint
             else -> R.color.kb_dark_hint
         }
     )
@@ -339,6 +379,8 @@ class QuickReplyImeService : InputMethodService() {
         "mono" -> Color.parseColor(if (isLight()) "#FFFFFF" else "#111318")
         else -> Color.parseColor(if (isLight()) "#FFFFFF" else "#0D1D1B")
     }
+
+    private fun subtleRimColor(): Int = if (isLight()) Color.argb(26, 26, 30, 38) else Color.argb(24, 255, 255, 255)
 
     private fun activeTabBg(): Int = when {
         isLight() -> Color.parseColor("#E6ECF4")
@@ -367,9 +409,9 @@ class QuickReplyImeService : InputMethodService() {
         toolbarLayout.setBackgroundColor(barColor())
         toolbarDivider.setBackgroundColor(dividerColor())
         cachedPressedKeyBg = roundedDrawable(pressedKeyColor(), 10f)
-        cachedSpaceBg = roundedDrawable(spaceColor(), 10f)
+        cachedSpaceBg = roundedDrawable(spaceColor(), 11f, subtleRimColor())
         cachedSpacePressedBg = roundedDrawable(pressedKeyColor(), 10f)
-        cachedEnterBg = roundedDrawable(accentColor(), 26f)
+        cachedEnterBg = roundedDrawable(accentColor(), 26f, Color.argb(40, 255, 255, 255))
 
         // Detach mainColumn cleanly before re-attaching inside oneHandRow
         (mainColumn.parent as? ViewGroup)?.removeView(mainColumn)
@@ -423,6 +465,144 @@ class QuickReplyImeService : InputMethodService() {
         toolbarLayout.alpha = 0.72f
         toolbarLayout.removeAllViews()
         toolbarLayout.animate().alpha(1f).setDuration(95).start()
+
+        // 0a. In-Chat Live Calculator pill (e.g. 450*3+250 -> = 1,600)
+        val calc = activeCalc
+        if (calc != null && panelMode == PanelMode.KEYS) {
+            val ansChip = TextView(this).apply {
+                text = "= ${calc.formatted}"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(onAccentColor())
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(5), dp(16), dp(5))
+                background = roundedDrawable(accentColor(), 16f)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30)).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    haptic(it)
+                    currentInputConnection?.let { ic ->
+                        ic.deleteSurroundingText(calc.expression.length, 0)
+                        ic.commitText(calc.formatted, 1)
+                    }
+                    activeCalc = null
+                    renderToolbar()
+                }
+            }
+            val eqChip = TextView(this).apply {
+                text = "Append = ${calc.formatted}"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(textColor())
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(5), dp(12), dp(5))
+                background = roundedDrawable(activeTabBg(), 16f)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30))
+                setOnClickListener {
+                    haptic(it)
+                    currentInputConnection?.commitText(" = ${calc.formatted}", 1)
+                    activeCalc = null
+                    renderToolbar()
+                }
+            }
+            toolbarLayout.addView(ansChip)
+            toolbarLayout.addView(eqChip)
+            return
+        }
+
+        // 0b. Auto LKR / Rs. Currency Formatter chips
+        val curr = activeCurrency
+        if (curr != null && panelMode == PanelMode.KEYS) {
+            val (rawMatch, options) = curr
+            options.forEachIndexed { idx, formatted ->
+                val chip = TextView(this).apply {
+                    text = formatted
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = if (idx == 0) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                    setTextColor(if (idx == 0) onAccentColor() else textColor())
+                    gravity = Gravity.CENTER
+                    setPadding(dp(14), dp(5), dp(14), dp(5))
+                    background = roundedDrawable(if (idx == 0) accentColor() else activeTabBg(), 16f)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30)).apply { marginEnd = dp(6) }
+                    setOnClickListener {
+                        haptic(it)
+                        currentInputConnection?.let { ic ->
+                            ic.deleteSurroundingText(rawMatch.length, 0)
+                            ic.commitText(formatted, 1)
+                        }
+                        activeCurrency = null
+                        renderToolbar()
+                    }
+                }
+                toolbarLayout.addView(chip)
+            }
+            return
+        }
+
+        // 0c. Smart @ Instant Triggers (@hi, @date, @time, @bank, @<reply>)
+        val atTrig = activeAtTrigger
+        if (atTrig != null && panelMode == PanelMode.KEYS) {
+            val (token, items) = atTrig
+            items.take(3).forEachIndexed { idx, (label, insertText) ->
+                val chip = TextView(this).apply {
+                    text = label
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    typeface = if (idx == 0) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                    setTextColor(if (idx == 0) onAccentColor() else textColor())
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(12), dp(5), dp(12), dp(5))
+                    background = roundedDrawable(if (idx == 0) accentColor() else activeTabBg(), 16f)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(4) }
+                    setOnClickListener {
+                        haptic(it)
+                        currentInputConnection?.let { ic ->
+                            ic.deleteSurroundingText(token.length, 0)
+                            ic.commitText(expandTemplateVariables(insertText), 1)
+                        }
+                        activeAtTrigger = null
+                        renderToolbar()
+                    }
+                }
+                toolbarLayout.addView(chip)
+            }
+            return
+        }
+
+        // 0d. One-Tap Undo pill right after a word-delete
+        val undoText = lastDeletedForChip
+        if (!undoText.isNullOrEmpty() && panelMode == PanelMode.KEYS && !showSuggestionsInBar) {
+            val undoBtn = TextView(this).apply {
+                text = "↩ Undo"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(onAccentColor())
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(5), dp(14), dp(5))
+                background = roundedDrawable(accentColor(), 16f)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30)).apply { marginEnd = dp(8) }
+                setOnClickListener {
+                    haptic(it)
+                    currentInputConnection?.commitText(undoText, 1)
+                    if (undoStack.isNotEmpty()) undoStack.removeLast()
+                    lastDeletedForChip = null
+                    renderToolbar()
+                }
+            }
+            val dismissBtn = TextView(this).apply {
+                text = "×"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextColor(hintColor())
+                gravity = Gravity.CENTER
+                setPadding(dp(10), 0, dp(10), 0)
+                setOnClickListener {
+                    lastDeletedForChip = null
+                    renderToolbar()
+                }
+            }
+            toolbarLayout.addView(undoBtn)
+            toolbarLayout.addView(dismissBtn)
+            return
+        }
 
         // 1. Show OTP chip if freshly copied
         val otp = detectedOtp
@@ -505,7 +685,7 @@ class QuickReplyImeService : InputMethodService() {
             val tv = TextView(this).apply {
                 text = label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                typeface = if (active) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
+                typeface = if (label == "සිං" && sinhalaTypeface != null) sinhalaTypeface else if (active) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
                 setTextColor(if (active) textColor() else hintColor())
                 gravity = Gravity.CENTER
                 includeFontPadding = false
@@ -513,7 +693,7 @@ class QuickReplyImeService : InputMethodService() {
                     marginStart = dp(2)
                     marginEnd = dp(2)
                 }
-                background = roundedDrawable(if (active) activeTabBg() else Color.TRANSPARENT, 8f)
+                background = if (active) roundedDrawable(activeTabBg(), 9f, subtleRimColor()) else null
                 setOnClickListener {
                     haptic(it)
                     onClick()
@@ -532,7 +712,7 @@ class QuickReplyImeService : InputMethodService() {
                     marginStart = dp(2)
                     marginEnd = dp(2)
                 }
-                background = roundedDrawable(if (active) activeTabBg() else Color.TRANSPARENT, 8f)
+                background = if (active) roundedDrawable(activeTabBg(), 9f, subtleRimColor()) else null
                 setOnClickListener {
                     haptic(it)
                     onClick()
@@ -613,7 +793,61 @@ class QuickReplyImeService : InputMethodService() {
     }
 
     private fun updateSuggestionsFromCursor() {
-        if (!prefs.suggestionsEnabled || panelMode != PanelMode.KEYS || (kbMode != KbMode.SINHALA && kbMode != KbMode.ENGLISH)) {
+        if (panelMode != PanelMode.KEYS) return
+        val before = currentInputConnection?.getTextBeforeCursor(40, 0)?.toString() ?: ""
+
+        // Live Calculator check
+        val calc = SmartTools.detectCalculation(before)
+        if (calc != null) {
+            activeCalc = calc
+            activeCurrency = null
+            activeAtTrigger = null
+            showSuggestionsInBar = false
+            renderToolbar()
+            return
+        }
+        activeCalc = null
+
+        // Currency formatter check
+        val curr = SmartTools.detectCurrency(before)
+        if (curr != null) {
+            activeCurrency = curr
+            activeAtTrigger = null
+            showSuggestionsInBar = false
+            renderToolbar()
+            return
+        }
+        activeCurrency = null
+
+        // Smart @ trigger check
+        val atMatch = Regex("(@[a-zA-Z0-9_]*)$").find(before)
+        if (atMatch != null) {
+            val token = atMatch.groupValues[1]
+            val q = token.removePrefix("@").lowercase(Locale.ROOT)
+            val options = mutableListOf<Pair<String, String>>()
+            if (q.isEmpty() || "hi".startsWith(q)) options.add("@hi Greeting" to SmartTools.timeAwareGreeting())
+            if (q.isEmpty() || "date".startsWith(q)) options.add("@date" to SmartTools.todayDate())
+            if (q.isEmpty() || "time".startsWith(q)) options.add("@time" to SmartTools.currentTime())
+            if (q.isNotEmpty()) {
+                db.getAll(query = q, category = "All").take(3).forEach { qr ->
+                    options.add(qr.title to qr.body)
+                }
+            }
+            if (options.isNotEmpty()) {
+                activeAtTrigger = token to options
+                showSuggestionsInBar = false
+                renderToolbar()
+                return
+            }
+        }
+        activeAtTrigger = null
+
+        // Clear undo pill after user starts typing new text
+        if (lastDeletedForChip != null && before.isNotEmpty()) {
+            lastDeletedForChip = null
+        }
+
+        if (!prefs.suggestionsEnabled || (kbMode != KbMode.SINHALA && kbMode != KbMode.ENGLISH)) {
             if (showSuggestionsInBar) {
                 showSuggestionsInBar = false
                 renderToolbar()
@@ -623,10 +857,8 @@ class QuickReplyImeService : InputMethodService() {
         val prefix = getCurrentWordBeforeCursor()
         if (prefix.isEmpty()) {
             currentSuggestions = emptyList()
-            if (showSuggestionsInBar) {
-                showSuggestionsInBar = false
-                renderToolbar()
-            }
+            showSuggestionsInBar = false
+            renderToolbar()
             return
         }
         val lang = if (kbMode == KbMode.SINHALA) "si" else "en"
@@ -806,7 +1038,7 @@ class QuickReplyImeService : InputMethodService() {
             else -> "space"
         }
         bottomRow.addView(buildSpaceKey(spaceLabel, 3.95f, kh - dp(8)))
-        bottomRow.addView(buildCharKey(".", null, 0.72f, kh - dp(4)))
+        bottomRow.addView(buildCharKey(".", null, 0.72f, kh - dp(4), customLongPress = dotLongPressAlts))
         bottomRow.addView(buildEnterKey(1.36f, kh - dp(8)))
 
         contentContainer.addView(bottomRow)
@@ -900,14 +1132,15 @@ class QuickReplyImeService : InputMethodService() {
                 setImageResource(vecRes)
                 setColorFilter(textColor())
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER)
             }
             container.addView(iv)
         } else {
             val tv = TextView(this).apply {
                 text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kbMode == KbMode.SINHALA) 19f else 20.5f)
-                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (kbMode == KbMode.SINHALA) 19.5f else 20f)
+                typeface = if (kbMode == KbMode.SINHALA && sinhalaTypeface != null) sinhalaTypeface else Typeface.create("sans-serif", Typeface.NORMAL)
+                letterSpacing = if (kbMode == KbMode.SINHALA) 0f else 0.01f
                 setTextColor(textColor())
                 gravity = Gravity.CENTER
                 includeFontPadding = false
@@ -926,7 +1159,7 @@ class QuickReplyImeService : InputMethodService() {
                 val hintIv = ImageView(this).apply {
                     setImageResource(hintVec)
                     setColorFilter(hintColor())
-                    alpha = 0.62f
+                    alpha = 0.42f
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     layoutParams = FrameLayout.LayoutParams(dp(10), dp(10), Gravity.END or Gravity.TOP).apply {
                         topMargin = dp(4)
@@ -939,7 +1172,7 @@ class QuickReplyImeService : InputMethodService() {
                     text = hint
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
                     setTextColor(hintColor())
-                    alpha = 0.62f
+                    alpha = 0.42f
                     gravity = Gravity.END or Gravity.TOP
                     includeFontPadding = false
                     layoutParams = FrameLayout.LayoutParams(
@@ -1036,8 +1269,8 @@ class QuickReplyImeService : InputMethodService() {
             } else {
                 frame.addView(TextView(this).apply {
                     text = label
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 25f)
-                    typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+                    typeface = if (kbMode == KbMode.SINHALA && sinhalaTypeface != null) sinhalaTypeface else Typeface.create("sans-serif", Typeface.NORMAL)
                     setTextColor(textColor())
                     gravity = Gravity.CENTER
                     includeFontPadding = false
@@ -1117,7 +1350,7 @@ class QuickReplyImeService : InputMethodService() {
         val tv = TextView(this).apply {
             text = label
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = if (label == "සිංහල" && sinhalaTypeface != null) sinhalaTypeface else Typeface.create("sans-serif", Typeface.NORMAL)
             setTextColor(hintColor())
             gravity = Gravity.CENTER
             includeFontPadding = false
@@ -1125,7 +1358,7 @@ class QuickReplyImeService : InputMethodService() {
                 marginStart = dp(4)
                 marginEnd = dp(4)
             }
-            background = roundedDrawable(spaceColor(), 10f)
+            background = cachedSpaceBg ?: roundedDrawable(spaceColor(), 11f, subtleRimColor())
         }
 
         var downX = 0f
@@ -1199,6 +1432,13 @@ class QuickReplyImeService : InputMethodService() {
         }
         learnPreviousWordIfReady()
         ic.commitText(" ", 1)
+        if (prefs.smartAutoCap && kbMode == KbMode.ENGLISH && shiftState == ShiftState.OFF) {
+            val prev = ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
+            if (prev.endsWith(". ") || prev.endsWith("? ") || prev.endsWith("! ")) {
+                shiftState = ShiftState.ONCE
+                renderContent()
+            }
+        }
         lastSpaceTapTime = now
         updateSuggestionsFromCursor()
     }
@@ -1348,10 +1588,17 @@ class QuickReplyImeService : InputMethodService() {
                     if (ic != null) {
                         if (swipeMode) {
                             if (event.action == MotionEvent.ACTION_UP && selectedWordCount > 0) {
-                                val sel = ic.getSelectedText(0)
+                                val sel = ic.getSelectedText(0)?.toString()
                                 if (!sel.isNullOrEmpty()) {
+                                    undoStack.addLast(sel)
+                                    if (undoStack.size > 12) undoStack.removeFirst()
+                                    lastDeletedForChip = sel
                                     ic.commitText("", 1)
                                 } else {
+                                    val snap = ic.getTextBeforeCursor(40, 0)?.toString().orEmpty()
+                                    if (snap.isNotEmpty()) {
+                                        lastDeletedForChip = snap.takeLast(24)
+                                    }
                                     repeat(selectedWordCount) { engine.deleteWord(ic) }
                                 }
                             } else if (anchorSelEnd >= 0) {
@@ -1588,7 +1835,7 @@ class QuickReplyImeService : InputMethodService() {
             setPadding(dp(12), dp(6), dp(12), dp(4))
         }
         val title = TextView(this).apply {
-            text = "Recent Clipboard"
+            text = if (prefs.ghostClipboardEnabled) "Ghost Clipboard (60m auto-clear)" else "Recent Clipboard"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(textColor())
