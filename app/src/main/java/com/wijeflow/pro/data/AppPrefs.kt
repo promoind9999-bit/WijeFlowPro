@@ -110,6 +110,30 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("last_lang", "si") ?: "si"
         set(value) = prefs.edit().putString("last_lang", value).apply()
 
+    // Gallery Background Image (v1.8)
+    var bgImagePath: String
+        get() = prefs.getString("bg_image_path", "") ?: ""
+        set(value) = prefs.edit().putString("bg_image_path", value).apply()
+
+    // Dim / overlay opacity percentage (20..85)
+    var bgDimOpacity: Int
+        get() = prefs.getInt("bg_dim_opacity", 55).coerceIn(20, 85)
+        set(value) = prefs.edit().putInt("bg_dim_opacity", value.coerceIn(20, 85)).apply()
+
+    var bgBlurEnabled: Boolean
+        get() = prefs.getBoolean("bg_blur_enabled", false)
+        set(value) = prefs.edit().putBoolean("bg_blur_enabled", value).apply()
+
+    var bgVersion: Long
+        get() = prefs.getLong("bg_version", 0L)
+        set(value) = prefs.edit().putLong("bg_version", value).apply()
+
+    var clipMigratedToDb: Boolean
+        get() = prefs.getBoolean("clip_migrated_db_v18", false)
+        set(value) = prefs.edit().putBoolean("clip_migrated_db_v18", value).apply()
+
+    fun getClipboardRawPairs(): List<Pair<String, Long>> = getClipboardEntries()
+
     private fun getClipboardEntries(): MutableList<Pair<String, Long>> {
         val raw = prefs.getString("clip_history", "[]") ?: "[]"
         val now = System.currentTimeMillis()

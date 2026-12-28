@@ -3,6 +3,7 @@ package com.wijeflow.pro.keyboard
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -30,14 +31,15 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.wijeflow.pro.R
 import com.wijeflow.pro.data.AppPrefs
+import com.wijeflow.pro.data.ClipboardDatabase
 import com.wijeflow.pro.data.QuickReply
 import com.wijeflow.pro.data.QuickReplyDatabase
 import com.wijeflow.pro.ui.MainActivity
+import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 
@@ -49,6 +51,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
 
     private lateinit var prefs: AppPrefs
     private lateinit var db: QuickReplyDatabase
+    private lateinit var clipDb: ClipboardDatabase
     private lateinit var predictor: WordPredictor
     private val engine = WijesekeraEngine()
     private val handler = Handler(Looper.getMainLooper())
@@ -59,6 +62,8 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
     private var currentPackage = ""
     private var activeQuickCategory = "All"
     private var activeEmojiTab = "smileys"
+    private var emojiFilterOpen = false
+    private var activeEmojiFilter: String? = null
     private var cachedQuickReplies: List<QuickReply> = emptyList()
 
     // Toolbar dynamic state
@@ -81,11 +86,20 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
     private val sansTypeface: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     private val sansMediumTypeface: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
+    // Cached gallery background bitmap state (never re-decodes on typing)
+    private var cachedBgBitmap: Bitmap? = null
+    private var cachedBgVersion = -1L
+    private var cachedBgBlur = false
+    private var hasBgImageActive = false
+
     // Pre-built VibrationEffect instances (API 26+) to eliminate per-tap allocations
     private var vibrator: Vibrator? = null
     private var vibEffects: Array<VibrationEffect?> = arrayOfNulls(4)
 
     // Persistent root views (kept alive across onStartInputView for instant open)
+    private lateinit var bgRoot: FrameLayout
+    private lateinit var bgImageView: ImageView
+    private lateinit var bgScrimView: View
     private lateinit var rootLayout: LinearLayout
     private lateinit var topHairline: View
     private lateinit var oneHandRow: LinearLayout
@@ -134,7 +148,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         val text = readLatestClipboardText()
         if (!text.isNullOrBlank()) {
-            prefs.pushClipboard(text)
+            clipDb.pushCopy(text, prefs.ghostClipboardEnabled)
             detectedOtp = extractOtp(text)
             if (::toolbarHost.isInitialized) renderToolbar()
             if (panelMode == PanelMode.CLIPBOARD && ::contentHost.isInitialized) renderSecondaryPanel()
@@ -145,6 +159,8 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         super.onCreate()
         prefs = AppPrefs(this)
         db = QuickReplyDatabase(this)
+        clipDb = ClipboardDatabase(this)
+        clipDb.migrateFromPrefsIfNeeded(prefs)
         predictor = WordPredictor(this)
         sinhalaTypeface = KeyboardTheme.loadSinhalaTypeface(this)
         palette = KeyboardTheme.resolve(this, prefs.kbTheme, prefs.accentTheme)
@@ -177,7 +193,10 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         clipboardManager?.removePrimaryClipChangedListener(clipListener)
         handler.removeCallbacksAndMessages(null)
         dismissPopups()
+        cachedBgBitmap?.recycle()
+        cachedBgBitmap = null
         if (::db.isInitialized) db.close()
+        if (::clipDb.isInitialized) clipDb.close()
         if (::predictor.isInitialized) predictor.close()
         super.onDestroy()
     }
@@ -230,11 +249,35 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
     }
 
     override fun onCreateInputView(): View {
-        rootLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        bgRoot = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        bgImageView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.GONE
+        }
+
+        bgScrimView = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            visibility = View.GONE
+        }
+
+        rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             )
         }
 
@@ -319,11 +362,15 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         rootLayout.addView(topHairline)
         rootLayout.addView(oneHandRow)
 
+        bgRoot.addView(bgImageView)
+        bgRoot.addView(bgScrimView)
+        bgRoot.addView(rootLayout)
+
         initReusablePreviewPopup()
         applyThemeAndLayout()
         renderToolbar()
         showActiveContent()
-        return rootLayout
+        return bgRoot
     }
 
     private fun buildDefaultToolbarTabs() {
@@ -444,10 +491,39 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
 
     private fun applyThemeAndLayout() {
         palette = KeyboardTheme.resolve(this, prefs.kbTheme, prefs.accentTheme)
-        rootLayout.setBackgroundColor(palette.bg)
+        val path = prefs.bgImagePath
+        val bgExists = path.isNotBlank() && File(path).exists()
+
+        if (bgExists) {
+            if (cachedBgVersion != prefs.bgVersion || cachedBgBlur != prefs.bgBlurEnabled || cachedBgBitmap == null) {
+                cachedBgBitmap?.recycle()
+                cachedBgBitmap = BgImageHelper.loadBitmap(prefs)
+                cachedBgVersion = prefs.bgVersion
+                cachedBgBlur = prefs.bgBlurEnabled
+            }
+            val bmp = cachedBgBitmap
+            if (bmp != null) {
+                hasBgImageActive = true
+                bgImageView.setImageBitmap(bmp)
+                bgImageView.visibility = View.VISIBLE
+                val dimAlpha = (prefs.bgDimOpacity * 255) / 100
+                val scrimColor = if (palette.isLight) Color.argb(dimAlpha, 245, 247, 250) else Color.argb(dimAlpha, 0, 0, 0)
+                bgScrimView.setBackgroundColor(scrimColor)
+                bgScrimView.visibility = View.VISIBLE
+                bgRoot.setBackgroundColor(palette.bg)
+                rootLayout.setBackgroundColor(Color.TRANSPARENT)
+                toolbarHost.setBackgroundColor(
+                    if (palette.isLight) Color.argb(120, 255, 255, 255) else Color.argb(95, 0, 0, 0)
+                )
+                toolbarDivider.setBackgroundColor(Color.TRANSPARENT)
+            } else {
+                applySolidBgTheme()
+            }
+        } else {
+            applySolidBgTheme()
+        }
+
         rootLayout.setPadding(0, 0, 0, dp(6) + extraBottomPaddingPx())
-        toolbarHost.setBackgroundColor(palette.bar)
-        toolbarDivider.setBackgroundColor(palette.divider)
         topHairline.setBackgroundColor(if (palette.isLight) Color.argb(24, 0, 0, 0) else Color.argb(18, 255, 255, 255))
 
         // Refresh reusable key preview theme
@@ -485,6 +561,20 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         syncKeyboardConfig()
     }
 
+    private fun applySolidBgTheme() {
+        hasBgImageActive = false
+        cachedBgBitmap?.recycle()
+        cachedBgBitmap = null
+        cachedBgVersion = -1L
+        bgImageView.setImageDrawable(null)
+        bgImageView.visibility = View.GONE
+        bgScrimView.visibility = View.GONE
+        bgRoot.setBackgroundColor(palette.bg)
+        rootLayout.setBackgroundColor(palette.bg)
+        toolbarHost.setBackgroundColor(palette.bar)
+        toolbarDivider.setBackgroundColor(palette.divider)
+    }
+
     private fun syncKeyboardConfig() {
         if (!::keyboardView.isInitialized) return
         keyboardView.configure(
@@ -497,7 +587,8 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
             capsLocked = shiftState == ShiftState.LOCKED,
             numberRow = prefs.numberRowEnabled,
             keyHeight = keyHeightPx(),
-            previewEnabled = prefs.keyPreviewEnabled
+            previewEnabled = prefs.keyPreviewEnabled,
+            bgImageActive = hasBgImageActive
         )
     }
 
@@ -527,9 +618,14 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
     // ---------- Toolbar (Seamless Active Tabs + Zero-Thrash Chip Bar) ----------
     private fun activeTabDrawable(): GradientDrawable {
         val r = dp(9).toFloat()
+        val tabColor = if (hasBgImageActive) {
+            Color.argb(120, Color.red(palette.activeTabBg), Color.green(palette.activeTabBg), Color.blue(palette.activeTabBg))
+        } else {
+            palette.activeTabBg
+        }
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(palette.activeTabBg)
+            setColor(tabColor)
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         }
     }
@@ -1479,27 +1575,37 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         container.addView(scroll)
     }
 
-    // ---------- Ghost Clipboard Panel ----------
+    // ---------- Clipboard Manager (Pin / Unpin, Delete, Clear Unpinned, 30 Items) ----------
     private fun fillClipboardPanel(container: LinearLayout) {
         val panelHeight = (keyHeightPx() * 4) + dp(12)
+        val clips = clipDb.getAll(prefs.ghostClipboardEnabled)
+        val pinnedCount = clips.count { it.isPinned }
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(4))
+            setPadding(dp(12), dp(6), dp(10), dp(4))
         }
         header.addView(TextView(this).apply {
-            text = if (prefs.ghostClipboardEnabled) "Ghost Clipboard (60m auto-clear)" else "Recent Clipboard"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            text = when {
+                pinnedCount > 0 -> "Clipboard  •  $pinnedCount pinned / ${clips.size}"
+                prefs.ghostClipboardEnabled -> "Ghost Clipboard (60m auto-clear)"
+                else -> "Clipboard History (${clips.size}/30)"
+            }
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = sansMediumTypeface
             setTextColor(palette.text)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         header.addView(TextView(this).apply {
-            text = "Clear"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            text = "Clear Unpinned"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = sansMediumTypeface
             setTextColor(palette.accent)
+            setPadding(dp(8), dp(2), dp(4), dp(2))
             setOnClickListener {
-                prefs.clearClipboard()
+                haptic(it)
+                clipDb.clearUnpinned()
                 detectedOtp = null
                 renderToolbar()
                 renderSecondaryPanel()
@@ -1515,53 +1621,102 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
             setPadding(dp(6), dp(2), dp(6), dp(8))
         }
 
-        val clips = prefs.getClipboardHistory()
         if (clips.isEmpty()) {
             listLayout.addView(TextView(this).apply {
-                text = "Clipboard හිස් — copy කරන text මෙතන ඉබේම save වෙනවා."
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                text = "Clipboard හිස් — copy කරන text මෙතන ඉබේම save වෙනවා.\nPin කළ items හැමදාම save වෙලා තියෙනවා."
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
                 if (sinhalaTypeface != null) typeface = sinhalaTypeface
                 setTextColor(palette.hint)
                 gravity = Gravity.CENTER
-                setPadding(dp(16), dp(40), dp(16), dp(40))
+                setPadding(dp(16), dp(36), dp(16), dp(36))
             })
         } else {
-            clips.forEach { clip ->
-                listLayout.addView(TextView(this).apply {
-                    text = clip
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    if (sinhalaTypeface != null && clip.any { it.code in 0x0D80..0x0DFF }) {
+            clips.forEach { item ->
+                val cardBgColor = if (hasBgImageActive) {
+                    Color.argb(200, Color.red(palette.card), Color.green(palette.card), Color.blue(palette.card))
+                } else {
+                    palette.card
+                }
+                val strokeCol = if (item.isPinned) {
+                    Color.argb(145, Color.red(palette.accent), Color.green(palette.accent), Color.blue(palette.accent))
+                } else {
+                    Color.TRANSPARENT
+                }
+
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(8), dp(6), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                    background = roundedDrawable(cardBgColor, 10f, strokeCol)
+                }
+
+                val textTv = TextView(this).apply {
+                    text = if (item.isPinned) "📌 ${item.text}" else item.text
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f)
+                    if (sinhalaTypeface != null && item.text.any { it.code in 0x0D80..0x0DFF }) {
                         typeface = sinhalaTypeface
                     }
                     setTextColor(palette.text)
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(6) }
-                    background = roundedDrawable(palette.card, 10f)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(4)
+                    }
                     setOnClickListener {
                         haptic(it)
-                        currentInputConnection?.commitText(clip, 1)
-                        Toast.makeText(this@QuickReplyImeService, "Inserted", Toast.LENGTH_SHORT).show()
+                        currentInputConnection?.commitText(item.text, 1)
+                        Toast.makeText(this@QuickReplyImeService, "Pasted", Toast.LENGTH_SHORT).show()
                     }
-                })
+                }
+
+                val pinBtn = ImageView(this).apply {
+                    setImageResource(R.drawable.ic_pin)
+                    setColorFilter(if (item.isPinned) palette.accent else palette.hint)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+                    setOnClickListener {
+                        haptic(it)
+                        clipDb.setPinned(item.id, !item.isPinned)
+                        renderSecondaryPanel()
+                    }
+                }
+
+                val delBtn = ImageView(this).apply {
+                    setImageResource(R.drawable.ic_delete)
+                    setColorFilter(Color.parseColor("#FF6B77"))
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+                    setOnClickListener {
+                        haptic(it)
+                        clipDb.delete(item.id)
+                        renderSecondaryPanel()
+                    }
+                }
+
+                row.addView(textTv)
+                row.addView(pinBtn)
+                row.addView(delBtn)
+                listLayout.addView(row)
             }
         }
         scroll.addView(listLayout)
         container.addView(scroll)
     }
 
-    // ---------- Fast Recycled Emoji Panel (784 Unique Emojis + Recents) ----------
+    // ---------- Fast Recycled Emoji Panel (1,827 Unique Emojis + Keyword Filter) ----------
     private fun fillEmojiPanel(container: LinearLayout) {
         val panelHeight = (keyHeightPx() * 4) + dp(12)
 
         val tabRowOuter = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36))
             setPadding(dp(4), dp(2), dp(4), dp(2))
         }
         val tabScroll = HorizontalScrollView(this).apply {
@@ -1583,23 +1738,38 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         }
 
         tabs.forEach { (id, icon, _) ->
-            val selected = activeEmojiTab == id
+            val selected = activeEmojiFilter == null && activeEmojiTab == id
             tabBar.addView(TextView(this).apply {
                 text = icon
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f)
                 gravity = Gravity.CENTER
                 alpha = if (selected) 1f else 0.55f
-                layoutParams = LinearLayout.LayoutParams(dp(42), dp(32)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(39), dp(30)).apply {
                     marginStart = dp(1)
                     marginEnd = dp(1)
                 }
                 background = roundedDrawable(if (selected) palette.space else Color.TRANSPARENT, 8f)
                 setOnClickListener {
                     haptic(it)
+                    activeEmojiFilter = null
                     activeEmojiTab = id
                     renderSecondaryPanel()
                 }
             })
+        }
+
+        val searchBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_search)
+            setColorFilter(if (emojiFilterOpen || activeEmojiFilter != null) palette.accent else palette.hint)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(30))
+            setOnClickListener {
+                haptic(it)
+                emojiFilterOpen = !emojiFilterOpen
+                if (!emojiFilterOpen) activeEmojiFilter = null
+                renderSecondaryPanel()
+            }
         }
 
         val bsBtn = ImageView(this).apply {
@@ -1607,7 +1777,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
             setColorFilter(palette.hint)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(32))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(30))
             setOnClickListener {
                 haptic(it)
                 currentInputConnection?.let { ic -> engine.backspace(ic) }
@@ -1615,27 +1785,70 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         }
         tabScroll.addView(tabBar)
         tabRowOuter.addView(tabScroll)
+        tabRowOuter.addView(searchBtn)
         tabRowOuter.addView(bsBtn)
         container.addView(tabRowOuter)
 
-        val selectedList = tabs.firstOrNull { it.first == activeEmojiTab }?.third.orEmpty()
+        // Optional lightweight 1-tap keyword filter strip (zero-jank on Galaxy A05s)
+        var filterBarHeight = 0
+        if (emojiFilterOpen) {
+            filterBarHeight = dp(32)
+            val filterScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, filterBarHeight)
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+            }
+            val filterRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            EmojiData.quickFilterTags.forEach { (key, label) ->
+                val selected = activeEmojiFilter == key
+                filterRow.addView(TextView(this).apply {
+                    text = label
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.2f)
+                    typeface = if (selected) sansMediumTypeface else sansTypeface
+                    setTextColor(if (selected) palette.onAccent else palette.text)
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(6) }
+                    background = roundedDrawable(if (selected) palette.accent else palette.space, 14f)
+                    setOnClickListener {
+                        haptic(it)
+                        activeEmojiFilter = if (selected) null else key
+                        renderSecondaryPanel()
+                    }
+                })
+            }
+            filterScroll.addView(filterRow)
+            container.addView(filterScroll)
+        }
+
+        val selectedList = if (activeEmojiFilter != null) {
+            EmojiData.search(activeEmojiFilter.orEmpty())
+        } else {
+            tabs.firstOrNull { it.first == activeEmojiTab }?.third.orEmpty()
+        }
         val adapter = emojiAdapter ?: EmojiGridAdapter { emoji ->
             haptic(container)
             currentInputConnection?.commitText(emoji, 1)
             prefs.pushRecentEmoji(emoji)
         }.also { emojiAdapter = it }
-        adapter.submit(selectedList, dp(44))
+        adapter.submit(selectedList, dp(42))
 
         val recycler = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(this@QuickReplyImeService, 8)
             setHasFixedSize(true)
-            setItemViewCacheSize(24)
+            setItemViewCacheSize(32)
+            recycledViewPool.setMaxRecycledViews(0, 64)
             setPadding(dp(4), dp(4), dp(4), dp(8))
             clipToPadding = false
             this.adapter = adapter
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                panelHeight - dp(38)
+                (panelHeight - dp(36) - filterBarHeight).coerceAtLeast(dp(100))
             )
         }
         container.addView(recycler)

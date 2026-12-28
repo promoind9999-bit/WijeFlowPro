@@ -18,123 +18,204 @@
             android:textSize="18sp"
             android:textStyle="bold" />
 
-        <!-- Live Mini Keyboard Preview Card -->
-        <LinearLayout
-            android:id="@+id/previewCard"
+        <!-- Live Mini Keyboard Preview Card (Theme + Gallery Photo + Dim + Blur) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/previewCardWrap"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:orientation="vertical"
-            android:padding="10dp">
+            app:cardCornerRadius="14dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/wf_stroke"
+            app:strokeWidth="1dp"
+            app:cardBackgroundColor="@color/wf_surface">
 
-            <TextView
-                android:id="@+id/previewNumRow"
+            <FrameLayout
+                android:id="@+id/previewCard"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:letterSpacing="0.18"
-                android:paddingBottom="4dp"
-                android:text="1 2 3 4 5 6 7 8 9 0"
-                android:textSize="11sp"
-                android:visibility="gone" />
+                android:layout_height="wrap_content">
 
-            <TextView
-                android:id="@+id/previewRow1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:letterSpacing="0.14"
-                android:text="අ  ර  එ  හ  ම  ස  ද  ච"
-                android:textSize="14sp" />
+                <ImageView
+                    android:id="@+id/previewBgImage"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                <View
+                    android:id="@+id/previewBgScrim"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
 
-                <TextView
-                    android:id="@+id/previewSpace"
-                    android:layout_width="0dp"
-                    android:layout_height="24dp"
-                    android:layout_marginEnd="10dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="සිංහල"
-                    android:textSize="11sp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
 
-                <TextView
-                    android:id="@+id/previewEnter"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:gravity="center"
-                    android:text="↵"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
+                    <TextView
+                        android:id="@+id/previewNumRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:letterSpacing="0.18"
+                        android:paddingBottom="4dp"
+                        android:text="1 2 3 4 5 6 7 8 9 0"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/previewRow1"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:letterSpacing="0.14"
+                        android:text="අ  ර  එ  හ  ම  ස  ද  ච"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/previewSpace"
+                            android:layout_width="0dp"
+                            android:layout_height="24dp"
+                            android:layout_marginEnd="10dp"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="සිංහල"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/previewEnter"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:gravity="center"
+                            android:text="↵"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="Keyboard Theme"
+            android:text="Keyboard Theme (8 Minimal Themes)"
             android:textColor="@color/wf_text_secondary"
             android:textSize="12.5sp" />
 
-        <RadioGroup
-            android:id="@+id/rgTheme"
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/themeChipsContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Custom Gallery Background Image Controls -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Gallery Background Image"
+            android:textColor="@color/wf_text_secondary"
+            android:textSize="12.5sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
-            <RadioButton
-                android:id="@+id/rbThemeGraphite"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPickBg"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:text="Slate"
+                android:backgroundTint="@color/wf_surface_elevated"
+                android:text="Choose Photo"
+                android:textAllCaps="false"
                 android:textColor="@color/wf_text_primary"
-                android:textSize="11.5sp" />
+                android:textSize="12.5sp"
+                app:cornerRadius="10dp"
+                app:strokeColor="@color/wf_stroke"
+                app:strokeWidth="1dp" />
 
-            <RadioButton
-                android:id="@+id/rbThemeOled"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="OLED"
-                android:textColor="@color/wf_text_primary"
-                android:textSize="11.5sp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRemoveBg"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:backgroundTint="@color/wf_surface_elevated"
+                android:text="Remove Image"
+                android:textAllCaps="false"
+                android:textColor="@color/wf_red"
+                android:textSize="12sp"
+                android:visibility="gone"
+                app:cornerRadius="10dp"
+                app:strokeColor="@color/wf_stroke"
+                app:strokeWidth="1dp" />
+        </LinearLayout>
 
-            <RadioButton
-                android:id="@+id/rbThemeIndigo"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Indigo"
-                android:textColor="@color/wf_text_primary"
-                android:textSize="11.5sp" />
+        <LinearLayout
+            android:id="@+id/bgControlsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <RadioButton
-                android:id="@+id/rbThemeForest"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Forest"
-                android:textColor="@color/wf_text_primary"
-                android:textSize="11.5sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <RadioButton
-                android:id="@+id/rbThemeLight"
-                android:layout_width="0dp"
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Dim / Overlay Opacity"
+                    android:textColor="@color/wf_text_secondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvBgDimValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="55%"
+                    android:textColor="@color/wf_emerald"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/sbBgDim"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Light"
-                android:textColor="@color/wf_text_primary"
-                android:textSize="11.5sp" />
-        </RadioGroup>
+                android:max="65"
+                android:progress="35" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swBgBlur"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Subtle Frosted Blur"
+                android:textColor="@color/wf_text_primary" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -465,7 +546,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.06"
-                android:text="DBord  •  v1.7.1"
+                android:text="DBord  •  v1.8"
                 android:textColor="@color/wf_text_secondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />

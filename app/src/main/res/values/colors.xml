@@ -60,17 +60,47 @@
     <color name="kb_forest_text">#ECF7F3</color>
     <color name="kb_forest_hint">#769188</color>
 
-    <!-- Keyboard Warm Paper Light Theme -->
-    <color name="kb_light_bg">#F1F3F6</color>
+    <!-- Keyboard Ocean Teal Theme -->
+    <color name="kb_ocean_bg">#0D1F26</color>
+    <color name="kb_ocean_bar">#0A181E</color>
+    <color name="kb_ocean_divider">#15303A</color>
+    <color name="kb_ocean_space">#19323B</color>
+    <color name="kb_ocean_key_pressed">#21414D</color>
+    <color name="kb_ocean_card">#132A33</color>
+    <color name="kb_ocean_text">#EDF7FA</color>
+    <color name="kb_ocean_hint">#7DA0AB</color>
+
+    <!-- Keyboard Warm Espresso Theme -->
+    <color name="kb_espresso_bg">#211915</color>
+    <color name="kb_espresso_bar">#1A1310</color>
+    <color name="kb_espresso_divider">#2F241E</color>
+    <color name="kb_espresso_space">#332721</color>
+    <color name="kb_espresso_key_pressed">#42332B</color>
+    <color name="kb_espresso_card">#2A201B</color>
+    <color name="kb_espresso_text">#F7EFEA</color>
+    <color name="kb_espresso_hint">#A38F84</color>
+
+    <!-- Keyboard Soft Plum Theme -->
+    <color name="kb_plum_bg">#1F1824</color>
+    <color name="kb_plum_bar">#18121C</color>
+    <color name="kb_plum_divider">#2C2233</color>
+    <color name="kb_plum_space">#302538</color>
+    <color name="kb_plum_key_pressed">#3E3049</color>
+    <color name="kb_plum_card">#281F2F</color>
+    <color name="kb_plum_text">#F4EEF8</color>
+    <color name="kb_plum_hint">#9B8DA6</color>
+
+    <!-- Keyboard Cloud Light Theme -->
+    <color name="kb_light_bg">#F1F4F8</color>
     <color name="kb_light_bar">#FFFFFF</color>
     <color name="kb_light_divider">#E2E6EC</color>
     <color name="kb_light_key">#00000000</color>
     <color name="kb_light_key_special">#00000000</color>
     <color name="kb_light_space">#FFFFFF</color>
-    <color name="kb_light_key_pressed">#DCE2EC</color>
+    <color name="kb_light_key_pressed">#DCE3ED</color>
     <color name="kb_light_card">#FFFFFF</color>
     <color name="kb_light_enter">#389E93</color>
     <color name="kb_light_enter_icon">#FFFFFF</color>
     <color name="kb_light_text">#1A1E26</color>
-    <color name="kb_light_hint">#727C8E</color>
+    <color name="kb_light_hint">#6E788A</color>
 </resources>

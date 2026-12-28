@@ -13,15 +13,24 @@ class EmojiGridAdapter(
     private var emojis: List<String> = emptyList()
     private var cellHeightPx: Int = 120
 
+    init {
+        setHasStableIds(true)
+    }
+
     fun submit(items: List<String>, cellHeight: Int) {
+        if (emojis === items && cellHeightPx == cellHeight) return
         emojis = items
         cellHeightPx = cellHeight
         notifyDataSetChanged()
     }
 
+    override fun getItemId(position: Int): Long {
+        return emojis[position].hashCode().toLong() and 0xFFFFFFFFL
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val tv = TextView(parent.context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 23f)
             gravity = Gravity.CENTER
             includeFontPadding = false
             layoutParams = RecyclerView.LayoutParams(

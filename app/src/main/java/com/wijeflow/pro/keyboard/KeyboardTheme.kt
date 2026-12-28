@@ -8,7 +8,7 @@ import androidx.core.content.res.ResourcesCompat
 import com.wijeflow.pro.R
 
 /**
- * Single source of truth for all 5 keyboard themes × 4 accents
+ * Single source of truth for all 8 keyboard themes × 4 accents
  * so the live Settings preview and the Canvas keyboard always match.
  */
 data class KeyboardPalette(
@@ -28,95 +28,121 @@ data class KeyboardPalette(
     val rim: Int
 )
 
+data class ThemeOption(
+    val id: String,
+    val label: String,
+    val swatchRes: Int
+)
+
 object KeyboardTheme {
+
+    val allThemes: List<ThemeOption> = listOf(
+        ThemeOption("graphite", "Slate", R.color.kb_dark_bg),
+        ThemeOption("oled", "OLED", R.color.kb_oled_bg),
+        ThemeOption("indigo", "Indigo", R.color.kb_indigo_bg),
+        ThemeOption("forest", "Forest", R.color.kb_forest_bg),
+        ThemeOption("ocean", "Ocean", R.color.kb_ocean_bg),
+        ThemeOption("espresso", "Espresso", R.color.kb_espresso_bg),
+        ThemeOption("plum", "Plum", R.color.kb_plum_bg),
+        ThemeOption("light", "Light", R.color.kb_light_bg)
+    )
 
     fun resolve(context: Context, themeId: String, accentId: String): KeyboardPalette {
         val isLight = themeId == "light"
-        val isOled = themeId == "oled"
-        val isIndigo = themeId == "indigo"
-        val isForest = themeId == "forest"
 
-        val bg = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_bg
-                isOled -> R.color.kb_oled_bg
-                isIndigo -> R.color.kb_indigo_bg
-                isForest -> R.color.kb_forest_bg
-                else -> R.color.kb_dark_bg
-            }
-        )
-        val bar = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_bar
-                isOled -> R.color.kb_oled_bar
-                isIndigo -> R.color.kb_indigo_bar
-                isForest -> R.color.kb_forest_bar
-                else -> R.color.kb_dark_bar
-            }
-        )
-        val divider = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_divider
-                isOled -> R.color.kb_oled_divider
-                isIndigo -> R.color.kb_indigo_divider
-                isForest -> R.color.kb_forest_divider
-                else -> R.color.kb_dark_divider
-            }
-        )
-        val space = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_space
-                isOled -> R.color.kb_oled_space
-                isIndigo -> R.color.kb_indigo_space
-                isForest -> R.color.kb_forest_space
-                else -> R.color.kb_dark_space
-            }
-        )
-        val keyPressed = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_key_pressed
-                isOled -> R.color.kb_oled_key_pressed
-                isIndigo -> R.color.kb_indigo_key_pressed
-                isForest -> R.color.kb_forest_key_pressed
-                else -> R.color.kb_dark_key_pressed
-            }
-        )
-        val card = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_card
-                isOled -> R.color.kb_oled_card
-                isIndigo -> R.color.kb_indigo_card
-                isForest -> R.color.kb_forest_card
-                else -> R.color.kb_dark_card
-            }
-        )
-        val text = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_text
-                isOled -> R.color.kb_oled_text
-                isIndigo -> R.color.kb_indigo_text
-                isForest -> R.color.kb_forest_text
-                else -> R.color.kb_dark_text
-            }
-        )
-        val hint = ContextCompat.getColor(
-            context,
-            when {
-                isLight -> R.color.kb_light_hint
-                isOled -> R.color.kb_oled_hint
-                isIndigo -> R.color.kb_indigo_hint
-                isForest -> R.color.kb_forest_hint
-                else -> R.color.kb_dark_hint
-            }
-        )
+        val bgRes: Int
+        val barRes: Int
+        val dividerRes: Int
+        val spaceRes: Int
+        val pressedRes: Int
+        val cardRes: Int
+        val textRes: Int
+        val hintRes: Int
 
+        when (themeId) {
+            "oled" -> {
+                bgRes = R.color.kb_oled_bg
+                barRes = R.color.kb_oled_bar
+                dividerRes = R.color.kb_oled_divider
+                spaceRes = R.color.kb_oled_space
+                pressedRes = R.color.kb_oled_key_pressed
+                cardRes = R.color.kb_oled_card
+                textRes = R.color.kb_oled_text
+                hintRes = R.color.kb_oled_hint
+            }
+            "indigo" -> {
+                bgRes = R.color.kb_indigo_bg
+                barRes = R.color.kb_indigo_bar
+                dividerRes = R.color.kb_indigo_divider
+                spaceRes = R.color.kb_indigo_space
+                pressedRes = R.color.kb_indigo_key_pressed
+                cardRes = R.color.kb_indigo_card
+                textRes = R.color.kb_indigo_text
+                hintRes = R.color.kb_indigo_hint
+            }
+            "forest" -> {
+                bgRes = R.color.kb_forest_bg
+                barRes = R.color.kb_forest_bar
+                dividerRes = R.color.kb_forest_divider
+                spaceRes = R.color.kb_forest_space
+                pressedRes = R.color.kb_forest_key_pressed
+                cardRes = R.color.kb_forest_card
+                textRes = R.color.kb_forest_text
+                hintRes = R.color.kb_forest_hint
+            }
+            "ocean" -> {
+                bgRes = R.color.kb_ocean_bg
+                barRes = R.color.kb_ocean_bar
+                dividerRes = R.color.kb_ocean_divider
+                spaceRes = R.color.kb_ocean_space
+                pressedRes = R.color.kb_ocean_key_pressed
+                cardRes = R.color.kb_ocean_card
+                textRes = R.color.kb_ocean_text
+                hintRes = R.color.kb_ocean_hint
+            }
+            "espresso" -> {
+                bgRes = R.color.kb_espresso_bg
+                barRes = R.color.kb_espresso_bar
+                dividerRes = R.color.kb_espresso_divider
+                spaceRes = R.color.kb_espresso_space
+                pressedRes = R.color.kb_espresso_key_pressed
+                cardRes = R.color.kb_espresso_card
+                textRes = R.color.kb_espresso_text
+                hintRes = R.color.kb_espresso_hint
+            }
+            "plum" -> {
+                bgRes = R.color.kb_plum_bg
+                barRes = R.color.kb_plum_bar
+                dividerRes = R.color.kb_plum_divider
+                spaceRes = R.color.kb_plum_space
+                pressedRes = R.color.kb_plum_key_pressed
+                cardRes = R.color.kb_plum_card
+                textRes = R.color.kb_plum_text
+                hintRes = R.color.kb_plum_hint
+            }
+            "light" -> {
+                bgRes = R.color.kb_light_bg
+                barRes = R.color.kb_light_bar
+                dividerRes = R.color.kb_light_divider
+                spaceRes = R.color.kb_light_space
+                pressedRes = R.color.kb_light_key_pressed
+                cardRes = R.color.kb_light_card
+                textRes = R.color.kb_light_text
+                hintRes = R.color.kb_light_hint
+            }
+            else -> {
+                bgRes = R.color.kb_dark_bg
+                barRes = R.color.kb_dark_bar
+                dividerRes = R.color.kb_dark_divider
+                spaceRes = R.color.kb_dark_space
+                pressedRes = R.color.kb_dark_key_pressed
+                cardRes = R.color.kb_dark_card
+                textRes = R.color.kb_dark_text
+                hintRes = R.color.kb_dark_hint
+            }
+        }
+
+        val bg = ContextCompat.getColor(context, bgRes)
         val accent = when (accentId) {
             "emerald" -> Color.parseColor(if (isLight) "#059669" else "#34D399")
             "amber" -> Color.parseColor(if (isLight) "#D97706" else "#F5B041")
@@ -126,7 +152,6 @@ object KeyboardTheme {
                 if (isLight) R.color.kb_light_enter else R.color.kb_dark_enter
             )
         }
-
         val onAccent = when (accentId) {
             "amber" -> Color.parseColor("#1F1300")
             "mono" -> Color.parseColor(if (isLight) "#FFFFFF" else "#111318")
@@ -135,26 +160,20 @@ object KeyboardTheme {
                 if (isLight) R.color.kb_light_enter_icon else R.color.kb_dark_enter_icon
             )
         }
-
-        val activeTabBg = when {
-            isLight -> R.color.kb_light_bg.let { ContextCompat.getColor(context, it) }
-            else -> bg
-        }
-
         val rim = if (isLight) Color.argb(26, 26, 30, 38) else Color.argb(22, 255, 255, 255)
 
         return KeyboardPalette(
             themeId = themeId,
             isLight = isLight,
             bg = bg,
-            bar = bar,
-            divider = divider,
-            activeTabBg = activeTabBg,
-            space = space,
-            keyPressed = keyPressed,
-            card = card,
-            text = text,
-            hint = hint,
+            bar = ContextCompat.getColor(context, barRes),
+            divider = ContextCompat.getColor(context, dividerRes),
+            activeTabBg = bg,
+            space = ContextCompat.getColor(context, spaceRes),
+            keyPressed = ContextCompat.getColor(context, pressedRes),
+            card = ContextCompat.getColor(context, cardRes),
+            text = ContextCompat.getColor(context, textRes),
+            hint = ContextCompat.getColor(context, hintRes),
             accent = accent,
             onAccent = onAccent,
             rim = rim
@@ -167,7 +186,7 @@ object KeyboardTheme {
         null
     }
 
-    // All 20 standalone Sinhala vowel/diacritic vector drawables (never use \u25CC).
+    // All 23 standalone Sinhala vowel/diacritic vector drawables (never use \u25CC).
     val sinhalaVectorMap: Map<String, Int> = mapOf(
         "ු" to R.drawable.sym_si_u,
         "ූ" to R.drawable.sym_si_uu,

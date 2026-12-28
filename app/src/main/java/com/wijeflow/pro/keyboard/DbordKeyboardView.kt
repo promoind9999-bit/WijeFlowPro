@@ -87,6 +87,7 @@ class DbordKeyboardView(context: Context) : View(context) {
     private var showNumberRow = false
     private var keyHeightPx = dp(51).toFloat()
     private var keyPreviewEnabled = true
+    private var hasBgImage = false
 
     private val keys = mutableListOf<KeyCell>()
     private val rows = mutableListOf<MutableList<KeyCell>>()
@@ -197,7 +198,8 @@ class DbordKeyboardView(context: Context) : View(context) {
         capsLocked: Boolean,
         numberRow: Boolean,
         keyHeight: Int,
-        previewEnabled: Boolean
+        previewEnabled: Boolean,
+        bgImageActive: Boolean = false
     ) {
         val layoutChanged = showNumberRow != numberRow ||
             keyHeightPx != keyHeight.toFloat() ||
@@ -220,6 +222,7 @@ class DbordKeyboardView(context: Context) : View(context) {
         showNumberRow = numberRow
         keyHeightPx = keyHeight.toFloat()
         keyPreviewEnabled = previewEnabled
+        hasBgImage = bgImageActive
 
         applyPalettePaints()
 
@@ -504,7 +507,9 @@ class DbordKeyboardView(context: Context) : View(context) {
     // ---------- Drawing (Zero allocations) ----------
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        if (!hasBgImage) {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        }
 
         val keyCount = keys.size
         val mainRadius = dp(9)
@@ -690,7 +695,11 @@ class DbordKeyboardView(context: Context) : View(context) {
         tmpRect.set(k.drawRect.left + hInset, cy - pillH / 2f, k.drawRect.right - hInset, cy + pillH / 2f)
         val radius = dp(8)
 
-        pillPaint.color = if (pressed) palette.keyPressed else palette.space
+        pillPaint.color = when {
+            pressed -> if (hasBgImage) withAlpha(palette.keyPressed, 210) else palette.keyPressed
+            hasBgImage -> withAlpha(palette.space, 195)
+            else -> palette.space
+        }
         canvas.drawRoundRect(tmpRect, radius, radius, pillPaint)
         if (palette.isLight && !pressed) {
             rimPaint.color = palette.rim

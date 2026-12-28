@@ -12,11 +12,15 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -29,6 +33,8 @@ import com.wijeflow.pro.data.QuickReplyDatabase
 import com.wijeflow.pro.databinding.ActivityMainBinding
 import com.wijeflow.pro.databinding.DialogReplyEditorBinding
 import com.wijeflow.pro.databinding.DialogSettingsBinding
+import com.wijeflow.pro.keyboard.BgImageHelper
+import com.wijeflow.pro.keyboard.KeyboardTheme
 
 class MainActivity : AppCompatActivity() {
 
@@ -39,6 +45,21 @@ class MainActivity : AppCompatActivity() {
 
     private var selectedCategory = "All"
     private var searchQuery = ""
+    private var onBgPickedCallback: (() -> Unit)? = null
+
+    private val pickMediaLauncher = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val saved = BgImageHelper.savePickedImage(this, uri, prefs)
+            if (saved) {
+                Toast.makeText(this, "Background image updated ✓", Toast.LENGTH_SHORT).show()
+                onBgPickedCallback?.invoke()
+            } else {
+                Toast.makeText(this, "Could not load selected image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -234,28 +255,60 @@ class MainActivity : AppCompatActivity() {
         val b = DialogSettingsBinding.inflate(layoutInflater)
         dialog.setContentView(b.root)
 
-        val sinhalaTypeface = com.wijeflow.pro.keyboard.KeyboardTheme.loadSinhalaTypeface(this)
+        val sinhalaTypeface = KeyboardTheme.loadSinhalaTypeface(this)
         if (sinhalaTypeface != null) {
             b.previewRow1.typeface = sinhalaTypeface
             b.previewSpace.typeface = sinhalaTypeface
         }
 
+        var previewBgVersion = -1L
+        var previewBgBlur = !prefs.bgBlurEnabled
+
         fun refreshPreview() {
-            val palette = com.wijeflow.pro.keyboard.KeyboardTheme.resolve(this, prefs.kbTheme, prefs.accentTheme)
-            b.previewCard.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
-                setColor(palette.bg)
-                setStroke(dp(1), ContextCompat.getColor(this@MainActivity, R.color.wf_stroke))
+            val palette = KeyboardTheme.resolve(this, prefs.kbTheme, prefs.accentTheme)
+            val hasBg = prefs.bgImagePath.isNotBlank() && java.io.File(prefs.bgImagePath).exists()
+
+            b.previewCardWrap.setCardBackgroundColor(palette.bg)
+            b.previewCard.setBackgroundColor(if (hasBg) Color.TRANSPARENT else palette.bg)
+
+            if (hasBg) {
+                if (previewBgVersion != prefs.bgVersion || previewBgBlur != prefs.bgBlurEnabled) {
+                    val bmp = BgImageHelper.loadBitmap(prefs, maxW = 640, maxH = 360)
+                    if (bmp != null) {
+                        b.previewBgImage.setImageBitmap(bmp)
+                    }
+                    previewBgVersion = prefs.bgVersion
+                    previewBgBlur = prefs.bgBlurEnabled
+                }
+                b.previewBgImage.visibility = View.VISIBLE
+                b.previewBgScrim.visibility = View.VISIBLE
+                val dimAlpha = (prefs.bgDimOpacity * 255) / 100
+                val scrimColor = if (palette.isLight) Color.argb(dimAlpha, 245, 247, 250) else Color.argb(dimAlpha, 0, 0, 0)
+                b.previewBgScrim.setBackgroundColor(scrimColor)
+                b.btnRemoveBg.visibility = View.VISIBLE
+                b.bgControlsContainer.visibility = View.VISIBLE
+            } else {
+                b.previewBgImage.setImageDrawable(null)
+                b.previewBgImage.visibility = View.GONE
+                b.previewBgScrim.visibility = View.GONE
+                b.btnRemoveBg.visibility = View.GONE
+                b.bgControlsContainer.visibility = View.GONE
+                previewBgVersion = -1L
             }
+
             b.previewNumRow.visibility = if (prefs.numberRowEnabled) View.VISIBLE else View.GONE
             b.previewNumRow.setTextColor(palette.hint)
             b.previewRow1.setTextColor(palette.text)
-            b.previewSpace.setTextColor(palette.hint)
+            b.previewSpace.setTextColor(if (!palette.isLight) Color.parseColor("#E8EDF1") else palette.hint)
             b.previewSpace.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(palette.space)
+                val spColor = if (hasBg) {
+                    Color.argb(195, Color.red(palette.space), Color.green(palette.space), Color.blue(palette.space))
+                } else {
+                    palette.space
+                }
+                setColor(spColor)
             }
             b.previewEnter.setTextColor(palette.onAccent)
             b.previewEnter.background = GradientDrawable().apply {
@@ -264,19 +317,67 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        when (prefs.kbTheme) {
-            "oled" -> b.rbThemeOled.isChecked = true
-            "indigo" -> b.rbThemeIndigo.isChecked = true
-            "forest" -> b.rbThemeForest.isChecked = true
-            "light" -> b.rbThemeLight.isChecked = true
-            else -> b.rbThemeGraphite.isChecked = true
+        fun renderThemeChips() {
+            b.themeChipsContainer.removeAllViews()
+            KeyboardTheme.allThemes.forEach { opt ->
+                val selected = prefs.kbTheme == opt.id
+                val swatchColor = ContextCompat.getColor(this, opt.swatchRes)
+                val chip = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(7), dp(12), dp(7))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(8) }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(18).toFloat()
+                        setColor(ContextCompat.getColor(this@MainActivity, R.color.wf_surface_elevated))
+                        setStroke(
+                            dp(if (selected) 2 else 1),
+                            ContextCompat.getColor(
+                                this@MainActivity,
+                                if (selected) R.color.wf_emerald else R.color.wf_stroke
+                            )
+                        )
+                    }
+                    setOnClickListener {
+                        prefs.kbTheme = opt.id
+                        renderThemeChips()
+                        refreshPreview()
+                    }
+                }
+                val dot = View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(6) }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(swatchColor)
+                        setStroke(dp(1), Color.argb(90, 255, 255, 255))
+                    }
+                }
+                val label = TextView(this).apply {
+                    text = opt.label
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.wf_text_primary))
+                }
+                chip.addView(dot)
+                chip.addView(label)
+                b.themeChipsContainer.addView(chip)
+            }
         }
+
         when (prefs.accentTheme) {
             "emerald" -> b.rbAccentEmerald.isChecked = true
             "amber" -> b.rbAccentAmber.isChecked = true
             "mono" -> b.rbAccentMono.isChecked = true
             else -> b.rbAccentTeal.isChecked = true
         }
+        b.sbBgDim.progress = (prefs.bgDimOpacity - 20).coerceIn(0, 65)
+        b.tvBgDimValue.text = "${prefs.bgDimOpacity}%"
+        b.swBgBlur.isChecked = prefs.bgBlurEnabled
+
         b.swNumberRow.isChecked = prefs.numberRowEnabled
         b.swAutoSend.isChecked = prefs.autoSendWhatsApp
         b.swSuggestions.isChecked = prefs.suggestionsEnabled
@@ -307,16 +408,34 @@ class MainActivity : AppCompatActivity() {
             else -> b.rbPadNormal.isChecked = true
         }
 
+        renderThemeChips()
         refreshPreview()
 
-        b.rgTheme.setOnCheckedChangeListener { _, checkedId ->
-            prefs.kbTheme = when (checkedId) {
-                b.rbThemeOled.id -> "oled"
-                b.rbThemeIndigo.id -> "indigo"
-                b.rbThemeForest.id -> "forest"
-                b.rbThemeLight.id -> "light"
-                else -> "graphite"
+        onBgPickedCallback = { refreshPreview() }
+        dialog.setOnDismissListener { onBgPickedCallback = null }
+
+        b.btnPickBg.setOnClickListener {
+            pickMediaLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+        b.btnRemoveBg.setOnClickListener {
+            BgImageHelper.removeBackground(this, prefs)
+            refreshPreview()
+            Toast.makeText(this, "Background image removed", Toast.LENGTH_SHORT).show()
+        }
+        b.sbBgDim.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val pct = (20 + progress).coerceIn(20, 85)
+                prefs.bgDimOpacity = pct
+                b.tvBgDimValue.text = "$pct%"
+                refreshPreview()
             }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+        b.swBgBlur.setOnCheckedChangeListener { _, checked ->
+            prefs.bgBlurEnabled = checked
             refreshPreview()
         }
         b.rgAccent.setOnCheckedChangeListener { _, checkedId ->
