@@ -513,8 +513,8 @@ class DbordKeyboardView(context: Context) : View(context) {
 
         val keyCount = keys.size
         val mainRadius = dp(9)
-        val vectorSize = dp(25).toInt()
-        val hintVectorSize = dp(11).toInt()
+        val vectorSize = dp(23).toInt()
+        val hintVectorSize = dp(10).toInt()
         val bottomRowIdx = rows.lastIndex
 
         for (i in 0 until keyCount) {
@@ -557,7 +557,7 @@ class DbordKeyboardView(context: Context) : View(context) {
         val vecId = k.vectorRes
         val vec = if (vecId != null) sinhalaDrawables[vecId] else null
         if (vec != null) {
-            // Balanced standalone Sinhala vowel mark from sym_si_*.xml — zero dotted circles
+            // Compact, centered standalone Sinhala vowel mark from sym_si_*.xml — zero dotted circles
             val half = vecSize / 2
             iconBounds.set(cx.toInt() - half, cy.toInt() - half, cx.toInt() + half, cy.toInt() + half)
             vec.bounds = iconBounds
@@ -573,15 +573,15 @@ class DbordKeyboardView(context: Context) : View(context) {
             canvas.drawText(k.label, cx, baseline, textPaint)
         }
 
-        // Subtle muted top-right secondary hint
+        // Subtle muted top-right secondary hint with safe inner padding
         val hint = k.hint
         if (!hint.isNullOrEmpty()) {
             val hAlpha = (alpha * 138) / 255
             val hvId = k.hintVectorRes
             val hv = if (hvId != null) sinhalaDrawables[hvId] else null
             if (hv != null) {
-                val r = (k.drawRect.right - dp(3)).toInt()
-                val t = (k.drawRect.top + dp(3)).toInt()
+                val r = (k.drawRect.right - dp(3.5f)).toInt()
+                val t = (k.drawRect.top + dp(3.5f)).toInt()
                 iconBounds.set(r - hintVecSize, t, r, t + hintVecSize)
                 hv.bounds = iconBounds
                 hv.setTint(withAlpha(palette.hint, hAlpha))
