@@ -69,6 +69,7 @@ class WijesekeraEngine {
         const val ZWJ = '\u200D'
         const val RAKARANSAYA = "්‍ර"
         const val YANSAYA = "්‍ය"
+        const val REPAYA = "\u0DBB\u0DCA\u200D"
 
         private val KOMBUWA_FAMILY = setOf(
             KOMBUWA,
@@ -95,6 +96,12 @@ class WijesekeraEngine {
 
     fun commit(target: InputTarget, key: String) {
         if (key.isEmpty()) return
+
+        if (key == REPAYA) {
+            flushPendingKombuwa(target)
+            target.commitText(REPAYA, 1)
+            return
+        }
 
         if (key == RAKARANSAYA || key == YANSAYA) {
             flushPendingKombuwa(target)
@@ -198,7 +205,7 @@ class WijesekeraEngine {
 
         val before = target.getTextBeforeCursor(3)
         when {
-            before.endsWith(RAKARANSAYA) || before.endsWith(YANSAYA) -> {
+            before.endsWith(RAKARANSAYA) || before.endsWith(YANSAYA) || before.endsWith(REPAYA) -> {
                 target.deleteSurroundingText(3, 0)
             }
             before.length >= 2 && before[before.length - 2] == ZWJ -> {

@@ -142,7 +142,8 @@ class DbordKeyboardView(context: Context) : View(context) {
     }
 
     private val commaAlts = listOf("?", "!", "@", ":", ";", "-", "/", "(")
-    private val dotAlts = listOf(".com", ".lk", "@gmail.com", ".net", ".org")
+    private val dotAlts = listOf(".com", ".lk", "@gmail.com", ".net", ".org", "෴")
+    private val sinhalaDotAlts = listOf("෴", ".com", ".lk", "@gmail.com", ".net", ".org")
 
     private class PointerState(
         val pointerId: Int,
@@ -345,7 +346,10 @@ class DbordKeyboardView(context: Context) : View(context) {
                 specs.add(RowItem(KeyKind.SHIFT, "", "", 1.35f, null, null))
             }
             layoutRows[2].forEach { ch ->
-                val hint = if (isSinhala && !isShifted) WijesekeraLayout.longPressHints[ch] else null
+                val hint = if (isSinhala) {
+                    if (isShifted) WijesekeraLayout.shiftLongPressHints[ch]
+                    else WijesekeraLayout.longPressHints[ch]
+                } else null
                 val alts = if (isSinhala) WijesekeraLayout.longPressAlternatives[ch] else null
                 specs.add(RowItem(KeyKind.CHAR, ch, ch, 1f, hint, alts))
             }
@@ -400,12 +404,13 @@ class DbordKeyboardView(context: Context) : View(context) {
                 else -> ""
             }
             val dotLabel = if (isSymbols2) "..." else "."
+            val dotAltsForMode = if (isSinhala) sinhalaDotAlts else dotAlts
             val specs = listOf(
                 RowItem(KeyKind.SYM_TOGGLE, symLabel, "", 1.30f, null, null),
                 RowItem(KeyKind.GLOBE, "", "", 1.02f, null, null),
                 RowItem(KeyKind.CHAR, ",", ",", 0.72f, null, commaAlts),
                 RowItem(KeyKind.SPACE, spaceLabel, " ", 3.95f, null, null),
-                RowItem(KeyKind.CHAR, dotLabel, dotLabel, 0.72f, null, dotAlts),
+                RowItem(KeyKind.CHAR, dotLabel, dotLabel, 0.72f, null, dotAltsForMode),
                 RowItem(KeyKind.ENTER, "", "\n", 1.36f, null, null)
             )
             val totalWeight = specs.sumOf { it.weight.toDouble() }.toFloat()
@@ -463,7 +468,10 @@ class DbordKeyboardView(context: Context) : View(context) {
         var x = padH + sideInset
 
         labels.forEachIndexed { i, ch ->
-            val hint = if (isSinhala && !isShifted) WijesekeraLayout.longPressHints[ch] else null
+            val hint = if (isSinhala) {
+                if (isShifted) WijesekeraLayout.shiftLongPressHints[ch]
+                else WijesekeraLayout.longPressHints[ch]
+            } else null
             val alts = if (isSinhala) WijesekeraLayout.longPressAlternatives[ch] else null
             val vecRes = if (isSinhala) KeyboardTheme.sinhalaVectorMap[ch] else null
             val hintVecRes = if (hint != null) KeyboardTheme.sinhalaVectorMap[hint] else null
@@ -500,8 +508,8 @@ class DbordKeyboardView(context: Context) : View(context) {
 
         val keyCount = keys.size
         val mainRadius = dp(9)
-        val vectorSize = dp(24).toInt()
-        val hintVectorSize = dp(10).toInt()
+        val vectorSize = dp(25).toInt()
+        val hintVectorSize = dp(11).toInt()
         val bottomRowIdx = rows.lastIndex
 
         for (i in 0 until keyCount) {
@@ -616,10 +624,7 @@ class DbordKeyboardView(context: Context) : View(context) {
         if (pressed) {
             pressedPaint.color = palette.keyPressed
             pressedPaint.alpha = 255
-            canvas.drawRoundRect(k.drawRect, dp(9).toFloat(), dp(9).toFloat(), pressedPaint)
-        } else if (active) {
-            pressedPaint.color = withAlpha(palette.accent, 42)
-            canvas.drawRoundRect(k.drawRect, dp(9).toFloat(), dp(9).toFloat(), pressedPaint)
+            canvas.drawRoundRect(k.drawRect, dp(9), dp(9), pressedPaint)
         }
         val d = if (isCapsLocked) shiftLockIcon else shiftIcon
         d?.let {
@@ -678,19 +683,16 @@ class DbordKeyboardView(context: Context) : View(context) {
     }
 
     private fun drawSpaceKey(canvas: Canvas, k: KeyCell, pressed: Boolean) {
-        // Compact, low-profile rounded Spacebar pill matching the reference design
-        val pillH = min(dp(34), k.drawRect.height() - dp(8))
-        val hInset = dp(6)
+        // Slimmer borderless rounded Spacebar pill (#323B41) with bright #E8EDF1 label
+        val pillH = min(dp(31), k.drawRect.height() - dp(10))
+        val hInset = dp(8)
         val cy = k.drawRect.centerY()
         tmpRect.set(k.drawRect.left + hInset, cy - pillH / 2f, k.drawRect.right - hInset, cy + pillH / 2f)
-        val radius = dp(9)
+        val radius = dp(8)
 
         pillPaint.color = if (pressed) palette.keyPressed else palette.space
         canvas.drawRoundRect(tmpRect, radius, radius, pillPaint)
-        if (!palette.isLight && !pressed) {
-            rimPaint.color = Color.argb(18, 255, 255, 255)
-            canvas.drawRoundRect(tmpRect, radius, radius, rimPaint)
-        } else if (palette.isLight && !pressed) {
+        if (palette.isLight && !pressed) {
             rimPaint.color = palette.rim
             canvas.drawRoundRect(tmpRect, radius, radius, rimPaint)
         }
@@ -699,7 +701,11 @@ class DbordKeyboardView(context: Context) : View(context) {
         if (label.isNotEmpty()) {
             spacePaint.typeface = if (!isScrubbing && isSinhala && sinhalaTypeface != null) sinhalaTypeface else sansTypeface
             spacePaint.textSize = sp(12.5f)
-            spacePaint.color = if (isScrubbing) palette.accent else withAlpha(palette.hint, 225)
+            spacePaint.color = when {
+                isScrubbing -> palette.accent
+                palette.isLight -> palette.hint
+                else -> Color.parseColor("#E8EDF1")
+            }
             val baseline = cy - (spacePaint.descent() + spacePaint.ascent()) / 2f
             canvas.drawText(label, tmpRect.centerX(), baseline, spacePaint)
         }

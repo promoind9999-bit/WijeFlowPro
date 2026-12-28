@@ -11,8 +11,8 @@ android {
         applicationId = "com.wijeflow.pro"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.7.0"
+        versionCode = 8
+        versionName = "1.7.1"
 
         vectorDrawables {
             useSupportLibrary = true

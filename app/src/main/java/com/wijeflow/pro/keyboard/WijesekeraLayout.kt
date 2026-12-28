@@ -2,21 +2,22 @@ package com.wijeflow.pro.keyboard
 
 object WijesekeraLayout {
 
-    // Exact 10-10-8 Sinhala Wijesekera Normal layer matching user's screenshots
+    // Exact 10-10-8 Sinhala Wijesekera Normal layer
     val sinhalaNormal: List<List<String>> = listOf(
         listOf("ු", "අ", "ැ", "ර", "එ", "හ", "ම", "ස", "ද", "ච"),
         listOf("්", "ි", "ා", "ෙ", "ට", "ය", "ව", "න", "ක", "ත"),
         listOf("ං", "ජ", "ඩ", "ඉ", "බ", "ප", "ල", "ග")
     )
 
-    // Sinhala Wijesekera Shift layer matching user's Helakuru reference layout
+    // Exact 10-10-8 Sinhala Wijesekera Shift layer
     val sinhalaShift: List<List<String>> = listOf(
         listOf("ූ", "උ", "ෑ", "ඍ", "ඔ", "ශ", "ඹ", "ෂ", "ධ", "ඡ"),
         listOf("්‍ර", "ී", "ෘ", "ෆ", "ඨ", "ඤ", "්‍ය", "ණ", "ඛ", "ථ"),
         listOf("ඃ", "ඣ", "ඪ", "ඊ", "භ", "ඵ", "ළ", "ඝ")
     )
 
-    // Long-press popup hints (sanyaka, conjuncts, special Sinhala signs)
+    // Visible top-right hints for Normal layer (sanyaka, vowel marks, rakaransaya)
+    // Note: no extra ්‍ය hint above ය (්‍ය is directly on Shift row 2 and ් long-press).
     val longPressHints: Map<String, String> = mapOf(
         "හ" to "ඟ",
         "ද" to "ඳ",
@@ -26,7 +27,16 @@ object WijesekeraLayout {
         "ග" to "ඟ",
         "ං" to "ඃ",
         "්" to "්‍ර",
-        "ය" to "්‍ය"
+        "ා" to "ෟ",
+        "ෙ" to "ේ"
+    )
+
+    // Visible top-right hints for Shift layer (matches Shift reference screenshot)
+    val shiftLongPressHints: Map<String, String> = mapOf(
+        "ඍ" to "ඎ",
+        "්‍ර" to "\u0DBB\u0DCA\u200D",
+        "ෘ" to "ෲ",
+        "ළ" to "ළු"
     )
 
     val longPressAlternatives: Map<String, List<String>> = mapOf(
@@ -38,9 +48,14 @@ object WijesekeraLayout {
         "ග" to listOf("ඟ", "ඝ", "ග්‍ර"),
         "ං" to listOf("ඃ"),
         "්" to listOf("්‍ර", "්‍ය", "\u200D"),
-        "ය" to listOf("්‍ය", "යු"),
-        "ා" to listOf("ැ", "ෑ", "ෟ", "ෘ"),
-        "ෙ" to listOf("ේ", "ෛ", "ො", "ෝ", "ෞ")
+        "ා" to listOf("ෟ", "ෳ", "ැ", "ෑ", "ෘ"),
+        "ෟ" to listOf("ෳ"),
+        "ෙ" to listOf("ේ", "ෛ", "ො", "ෝ", "ෞ"),
+        "ෘ" to listOf("ෲ"),
+        "ළ" to listOf("ළු", "ළූ"),
+        "ර" to listOf("\u0DBB\u0DCA\u200D", "්‍ර", "රු", "රූ"),
+        "්‍ර" to listOf("\u0DBB\u0DCA\u200D", "්‍ය"),
+        "ඍ" to listOf("ඎ")
     )
 
     // English QWERTY layer

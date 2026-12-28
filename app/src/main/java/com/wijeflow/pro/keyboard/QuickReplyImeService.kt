@@ -259,7 +259,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         toolbarHost = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
+                dp(39)
             )
         }
 
@@ -270,7 +270,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setPadding(dp(4), dp(4), dp(4), 0)
+            setPadding(dp(6), dp(5), dp(6), 0)
         }
         buildDefaultToolbarTabs()
 
@@ -349,7 +349,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
             return ImageView(this).apply {
                 setImageResource(iconRes)
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setPadding(dp(7), dp(7), dp(7), dp(7))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                     marginStart = dp(2)
                     marginEnd = dp(2)
@@ -526,7 +526,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
 
     // ---------- Toolbar (Seamless Active Tabs + Zero-Thrash Chip Bar) ----------
     private fun activeTabDrawable(): GradientDrawable {
-        val r = dp(10).toFloat()
+        val r = dp(9).toFloat()
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(palette.activeTabBg)
@@ -547,7 +547,7 @@ class QuickReplyImeService : InputMethodService(), DbordKeyboardView.Listener {
         tabSi.setTextColor(if (siActive) palette.text else palette.hint)
         tabSi.background = if (siActive) activeTabDrawable() else null
 
-        tabQuick.setColorFilter(if (qrActive) palette.accent else Color.parseColor("#F5B041"))
+        tabQuick.setColorFilter(if (qrActive) palette.accent else palette.hint)
         tabQuick.background = if (qrActive) activeTabDrawable() else null
 
         tabClip.setColorFilter(if (clipActive) palette.accent else palette.hint)

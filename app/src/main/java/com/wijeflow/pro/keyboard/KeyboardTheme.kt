@@ -184,10 +184,13 @@ object KeyboardTheme {
         "ෝ" to R.drawable.sym_si_oo,
         "ෞ" to R.drawable.sym_si_au,
         "ෘ" to R.drawable.sym_si_ru,
+        "ෲ" to R.drawable.sym_si_ruu,
         "ෟ" to R.drawable.sym_si_gayanukitta,
+        "ෳ" to R.drawable.sym_si_diga_gayanukitta,
         "ං" to R.drawable.sym_si_anusvara,
         "ඃ" to R.drawable.sym_si_visarga,
         "්‍ර" to R.drawable.sym_si_rakar,
-        "්‍ය" to R.drawable.sym_si_yans
+        "්‍ය" to R.drawable.sym_si_yans,
+        "\u0DBB\u0DCA\u200D" to R.drawable.sym_si_repaya
     )
 }

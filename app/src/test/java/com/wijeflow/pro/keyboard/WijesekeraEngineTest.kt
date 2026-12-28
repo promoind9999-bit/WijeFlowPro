@@ -217,4 +217,72 @@ class WijesekeraEngineTest {
         engine.deleteWord(sentence)
         assertEquals("", sentence.text())
     }
+
+    @Test
+    fun gayanukittaMergesForKauOuUu() {
+        val e = WijesekeraEngine()
+        val kau = FakeInputTarget()
+        typeAll(e, kau, "ෙ", "ක", "ෟ")
+        assertEquals("කෞ", kau.text())
+
+        val au = FakeInputTarget()
+        typeAll(e, au, "ඔ", "ෟ")
+        assertEquals("ඖ", au.text())
+
+        val uu = FakeInputTarget()
+        typeAll(e, uu, "උ", "ෟ")
+        assertEquals("ඌ", uu.text())
+    }
+
+    @Test
+    fun digaGaetapillaAndDigaGayanukittaCommitCleanly() {
+        val e = WijesekeraEngine()
+        val t1 = FakeInputTarget()
+        typeAll(e, t1, "ක", "ෲ")
+        assertEquals("කෲ", t1.text())
+
+        val t2 = FakeInputTarget()
+        typeAll(e, t2, "ක", "ෳ")
+        assertEquals("කෳ", t2.text())
+    }
+
+    @Test
+    fun lluAndLluuCommitAndBackspaceCleanly() {
+        val e = WijesekeraEngine()
+        val t1 = FakeInputTarget()
+        e.commit(t1, "ළු")
+        assertEquals("ළු", t1.text())
+        e.backspace(t1)
+        assertEquals("ළ", t1.text())
+
+        val t2 = FakeInputTarget()
+        e.commit(t2, "ළූ")
+        assertEquals("ළූ", t2.text())
+    }
+
+    @Test
+    fun repayaCommitsAndBackspacesAtomically() {
+        val e = WijesekeraEngine()
+        val target = FakeInputTarget("ක")
+        e.commit(target, WijesekeraEngine.REPAYA)
+        assertEquals("ක\u0DBB\u0DCA\u200D", target.text())
+        e.backspace(target)
+        assertEquals("ක", target.text())
+    }
+
+    @Test
+    fun digaIrannayaAndKunddaliyaWork() {
+        val e = WijesekeraEngine()
+        val merged = FakeInputTarget()
+        typeAll(e, merged, "ඍ", "ෘ")
+        assertEquals("ඎ", merged.text())
+
+        val direct = FakeInputTarget()
+        e.commit(direct, "ඎ")
+        assertEquals("ඎ", direct.text())
+
+        val kunddaliya = FakeInputTarget()
+        e.commit(kunddaliya, "෴")
+        assertEquals("෴", kunddaliya.text())
+    }
 }
