@@ -3,6 +3,42 @@ package com.wijeflow.pro.keyboard
 import android.view.inputmethod.InputConnection
 
 /**
+ * Minimal text-editing abstraction so WijesekeraEngine can be thoroughly
+ * unit-tested on the JVM without Robolectric or Mockito.
+ */
+interface InputTarget {
+    fun getTextBeforeCursor(n: Int): String
+    fun getSelectedText(): String?
+    fun commitText(text: String, newCursorPosition: Int = 1)
+    fun setComposingText(text: String, newCursorPosition: Int = 1)
+    fun finishComposingText()
+    fun deleteSurroundingText(beforeLength: Int, afterLength: Int)
+}
+
+class InputConnectionTarget(private val ic: InputConnection) : InputTarget {
+    override fun getTextBeforeCursor(n: Int): String =
+        ic.getTextBeforeCursor(n, 0)?.toString() ?: ""
+
+    override fun getSelectedText(): String? = ic.getSelectedText(0)?.toString()
+
+    override fun commitText(text: String, newCursorPosition: Int) {
+        ic.commitText(text, newCursorPosition)
+    }
+
+    override fun setComposingText(text: String, newCursorPosition: Int) {
+        ic.setComposingText(text, newCursorPosition)
+    }
+
+    override fun finishComposingText() {
+        ic.finishComposingText()
+    }
+
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) {
+        ic.deleteSurroundingText(beforeLength, afterLength)
+    }
+}
+
+/**
  * Handles authentic Sinhala Wijesekera Unicode composition:
  * - Visual-to-logical Kombuwa (ෙ) reordering: ෙ + ක -> කෙ
  * - Compound vowel merging:
@@ -11,9 +47,10 @@ import android.view.inputmethod.InputConnection
  *     කො + ් -> කෝ (ෝ)
  *     කෙ + ෟ -> කෞ (ෞ)
  *     ෙ + ෙ + ක -> කෛ (ෛ)
- * - Rakaransaya (්‍ර) & Yansaya (්‍ය)
- * - Independent vowel modifiers (අ+ා=ආ, අ+ැ=ඇ, අ+ෑ=ඈ, උ+ෟ=ඌ, එ+්=ඒ, ඔ+්=ඕ)
- * - Smart backspace & swipe-to-delete whole word
+ * - Rakaransaya (්‍ර) & Yansaya (්‍ය), including visual-order reordering:
+ *     ෙ + ක + ්‍ර -> ක්‍රෙ (and කෙ + ්‍ර + ා -> ක්‍රො -> ක්‍රෝ)
+ * - Independent vowel modifiers (අ+ා=ආ, අ+ැ=ඇ, අ+ෑ=ඈ, උ+ෟ=ඌ, ඍ+ෘ=ඎ, එ+්=ඒ, ඔ+්=ඕ, ඔ+ෟ=ඖ)
+ * - Smart backspace (kombuwa, rakaransaya/yansaya, ZWJ, UTF-16 surrogate pairs/emojis) & word delete
  */
 class WijesekeraEngine {
 
@@ -32,6 +69,15 @@ class WijesekeraEngine {
         const val ZWJ = '\u200D'
         const val RAKARANSAYA = "්‍ර"
         const val YANSAYA = "්‍ය"
+
+        private val KOMBUWA_FAMILY = setOf(
+            KOMBUWA,
+            KOMBUWA_DEKA,
+            DIGA_KOMBUWA,
+            KOMBUWA_AELA,
+            KOMBUWA_AELA_AL,
+            KOMBUWA_GAYANU
+        )
     }
 
     fun reset() {
@@ -43,29 +89,42 @@ class WijesekeraEngine {
         return code in 0x0D9A..0x0DC6
     }
 
-    fun commit(ic: InputConnection, key: String) {
+    fun commit(ic: InputConnection, key: String) = commit(InputConnectionTarget(ic), key)
+    fun backspace(ic: InputConnection) = backspace(InputConnectionTarget(ic))
+    fun deleteWord(ic: InputConnection) = deleteWord(InputConnectionTarget(ic))
+
+    fun commit(target: InputTarget, key: String) {
         if (key.isEmpty()) return
 
-        if (key == "්‍ර") {
-            flushPendingKombuwa(ic)
-            ic.commitText(RAKARANSAYA, 1)
-            return
-        }
-        if (key == "්‍ය") {
-            flushPendingKombuwa(ic)
-            ic.commitText(YANSAYA, 1)
+        if (key == RAKARANSAYA || key == YANSAYA) {
+            flushPendingKombuwa(target)
+            // Reorder visual "ෙ + ක + ්‍ර" -> logical "ක්‍රෙ" (and same for ේ/ො/ෝ/ෛ/ෞ, ්‍ය)
+            val before = target.getTextBeforeCursor(2)
+            if (before.length == 2 && isSinhalaConsonant(before[0]) && before[1] in KOMBUWA_FAMILY) {
+                val vowelSign = before[1]
+                target.deleteSurroundingText(1, 0)
+                target.commitText("$key$vowelSign", 1)
+            } else {
+                target.commitText(key, 1)
+            }
             return
         }
 
         if (key == KOMBUWA.toString()) {
-            if (pendingKombuwaCount == 0) {
-                pendingKombuwaCount = 1
-                ic.setComposingText(KOMBUWA.toString(), 1)
-            } else if (pendingKombuwaCount == 1) {
-                pendingKombuwaCount = 2
-                ic.setComposingText("$KOMBUWA$KOMBUWA", 1)
-            } else {
-                ic.commitText(KOMBUWA.toString(), 1)
+            when (pendingKombuwaCount) {
+                0 -> {
+                    pendingKombuwaCount = 1
+                    target.setComposingText(KOMBUWA.toString(), 1)
+                }
+                1 -> {
+                    pendingKombuwaCount = 2
+                    target.setComposingText("$KOMBUWA$KOMBUWA", 1)
+                }
+                else -> {
+                    target.commitText("$KOMBUWA$KOMBUWA", 1)
+                    pendingKombuwaCount = 1
+                    target.setComposingText(KOMBUWA.toString(), 1)
+                }
             }
             return
         }
@@ -75,30 +134,30 @@ class WijesekeraEngine {
             if (key.length == 1 && isSinhalaConsonant(ch)) {
                 val sign = if (pendingKombuwaCount == 1) KOMBUWA else KOMBUWA_DEKA
                 pendingKombuwaCount = 0
-                ic.commitText("$ch$sign", 1)
+                target.commitText("$ch$sign", 1)
                 return
             } else if (key == "එ" && pendingKombuwaCount == 1) {
                 pendingKombuwaCount = 0
-                ic.commitText("ඓ", 1)
+                target.commitText("ඓ", 1)
                 return
             } else {
-                flushPendingKombuwa(ic)
+                flushPendingKombuwa(target)
             }
         }
 
-        val prev = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+        val prev = target.getTextBeforeCursor(1)
         val last = prev.lastOrNull()
 
         if (last != null) {
             val merged = mergeWithPrevious(last, key)
             if (merged != null) {
-                ic.deleteSurroundingText(1, 0)
-                ic.commitText(merged, 1)
+                target.deleteSurroundingText(1, 0)
+                target.commitText(merged, 1)
                 return
             }
         }
 
-        ic.commitText(key, 1)
+        target.commitText(key, 1)
     }
 
     private fun mergeWithPrevious(last: Char, next: String): String? {
@@ -119,52 +178,61 @@ class WijesekeraEngine {
         }
     }
 
-    fun backspace(ic: InputConnection) {
+    fun backspace(target: InputTarget) {
         if (pendingKombuwaCount > 0) {
             pendingKombuwaCount--
             if (pendingKombuwaCount == 0) {
-                ic.setComposingText("", 1)
-                ic.finishComposingText()
+                target.setComposingText("", 1)
+                target.finishComposingText()
             } else {
-                ic.setComposingText(KOMBUWA.toString(), 1)
+                target.setComposingText(KOMBUWA.toString(), 1)
             }
             return
         }
 
-        val selected = ic.getSelectedText(0)
+        val selected = target.getSelectedText()
         if (!selected.isNullOrEmpty()) {
-            ic.commitText("", 1)
+            target.commitText("", 1)
             return
         }
 
-        val before = ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
-        if (before.endsWith(RAKARANSAYA) || before.endsWith(YANSAYA)) {
-            ic.deleteSurroundingText(3, 0)
-        } else if (before.length >= 2 && before[before.length - 2] == ZWJ) {
-            ic.deleteSurroundingText(2, 0)
-        } else {
-            ic.deleteSurroundingText(1, 0)
+        val before = target.getTextBeforeCursor(3)
+        when {
+            before.endsWith(RAKARANSAYA) || before.endsWith(YANSAYA) -> {
+                target.deleteSurroundingText(3, 0)
+            }
+            before.length >= 2 && before[before.length - 2] == ZWJ -> {
+                target.deleteSurroundingText(2, 0)
+            }
+            before.length >= 2 &&
+                Character.isLowSurrogate(before.last()) &&
+                Character.isHighSurrogate(before[before.length - 2]) -> {
+                target.deleteSurroundingText(2, 0)
+            }
+            else -> {
+                target.deleteSurroundingText(1, 0)
+            }
         }
     }
 
-    fun deleteWord(ic: InputConnection) {
+    fun deleteWord(target: InputTarget) {
         reset()
-        val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return
+        val before = target.getTextBeforeCursor(64)
         if (before.isEmpty()) return
         var i = before.length
         while (i > 0 && before[i - 1].isWhitespace()) i--
         while (i > 0 && !before[i - 1].isWhitespace()) i--
         val delCount = before.length - i
         if (delCount > 0) {
-            ic.deleteSurroundingText(delCount, 0)
+            target.deleteSurroundingText(delCount, 0)
         }
     }
 
-    private fun flushPendingKombuwa(ic: InputConnection) {
+    private fun flushPendingKombuwa(target: InputTarget) {
         if (pendingKombuwaCount > 0) {
             val raw = KOMBUWA.toString().repeat(pendingKombuwaCount)
             pendingKombuwaCount = 0
-            ic.commitText(raw, 1)
+            target.commitText(raw, 1)
         }
     }
 }

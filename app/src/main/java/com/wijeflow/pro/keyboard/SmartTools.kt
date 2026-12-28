@@ -1,10 +1,12 @@
 package com.wijeflow.pro.keyboard
 
 import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * 100% offline smart keyboard utilities:
@@ -14,65 +16,68 @@ import java.util.Locale
  */
 object SmartTools {
 
-    private val intFmt = DecimalFormat("#,##0")
-    private val decFmt = DecimalFormat("#,##0.##")
-    private val moneyFmt = DecimalFormat("#,##0.00")
+    private val symbols = DecimalFormatSymbols(Locale.US)
+    private val nonMathPatternRegex = Regex(
+        "^(\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}-\\d{1,2}-\\d{4}|0\\d{2}-\\d{6,7}|0\\d{2}-\\d{3}-\\d{4})$"
+    )
+    private val calcRegex = Regex(
+        "([0-9]+(?:\\.[0-9]+)?(?:\\s*[+\\-*/×÷]\\s*[0-9]+(?:\\.[0-9]+)?%?)+)$"
+    )
+    private val currPrefixRegex = Regex("(?i)\\b(rs|lkr)\\.?\\s*([0-9]+(?:\\.[0-9]{1,2})?)$")
+    private val currSuffixRegex = Regex("(?i)\\b([0-9]+(?:\\.[0-9]{1,2})?)\\s*(rs|lkr)$")
 
     data class CalcResult(val expression: String, val formatted: String)
 
     fun detectCalculation(textBeforeCursor: String): CalcResult? {
         val raw = textBeforeCursor.takeLast(36).trimEnd()
-        // Match trailing math expression containing at least one operator and ending with digit or % or )
-        val match = Regex("([0-9]+(?:\\.[0-9]+)?(?:\\s*[+\\-*/×÷]\\s*[0-9]+(?:\\.[0-9]+)?%?)+)$").find(raw)
-            ?: return null
+        val match = calcRegex.find(raw) ?: return null
         val expr = match.groupValues[1].trim()
-        if (expr.length < 3) return null
+        if (expr.length < 3 || nonMathPatternRegex.matches(expr)) return null
         val normalized = expr
             .replace("×", "*")
             .replace("÷", "/")
             .replace(" ", "")
 
         val value = try {
-            // Handle simple "A - B%" or "A + B%"
-            val pctMatch = Regex("^([0-9]+(?:\\.[0-9]+)?)([+\\-])([0-9]+(?:\\.[0-9]+)?)%$").find(normalized)
-            if (pctMatch != null) {
-                val base = pctMatch.groupValues[1].toDouble()
-                val op = pctMatch.groupValues[2]
-                val pct = pctMatch.groupValues[3].toDouble()
-                if (op == "+") base + (base * pct / 100.0) else base - (base * pct / 100.0)
-            } else {
-                evalExpr(normalized)
-            }
+            evalExpr(normalized)
         } catch (_: Exception) {
             return null
         }
 
         if (value.isNaN() || value.isInfinite()) return null
-        val formatted = if (value % 1.0 == 0.0 && kotlin.math.abs(value) < 1e12) {
-            intFmt.format(value)
+        val formatted = if (value % 1.0 == 0.0 && abs(value) < 1e12) {
+            DecimalFormat("#,##0", symbols).format(value)
         } else {
-            decFmt.format(value)
+            DecimalFormat("#,##0.##", symbols).format(value)
         }
         return CalcResult(expr, formatted)
     }
 
     fun detectCurrency(textBeforeCursor: String): Pair<String, List<String>>? {
-        val raw = textBeforeCursor.takeLast(24)
-        val match = Regex("(?i)\\b(rs|lkr)\\.?\\s*([0-9]+(?:\\.[0-9]{1,2})?)$").find(raw)
-            ?: Regex("(?i)\\b([0-9]+(?:\\.[0-9]{1,2})?)\\s*(rs|lkr)$").find(raw)
-            ?: return null
+        val sliceStart = (textBeforeCursor.length - 32).coerceAtLeast(0)
+        val raw = textBeforeCursor.substring(sliceStart)
+        val match = currPrefixRegex.find(raw) ?: currSuffixRegex.find(raw) ?: return null
+
+        // Guard against false mid-word match when slice truncated right before "rs"/"lkr"/digits
+        if (match.range.first == 0 && sliceStart > 0 && textBeforeCursor[sliceStart - 1].isLetterOrDigit()) {
+            return null
+        }
+
         val g1 = match.groupValues[1]
         val g2 = match.groupValues[2]
         val numStr = if (g1.firstOrNull()?.isDigit() == true) g1 else g2
         val amount = numStr.toDoubleOrNull() ?: return null
         if (amount <= 0 || amount > 1e11) return null
-        val rsFmt = "Rs. ${moneyFmt.format(amount)}"
-        val lkrFmt = if (amount % 1.0 == 0.0) "LKR ${intFmt.format(amount)}" else "LKR ${moneyFmt.format(amount)}"
+        val rsFmt = "Rs. ${DecimalFormat("#,##0.00", symbols).format(amount)}"
+        val lkrFmt = if (amount % 1.0 == 0.0) {
+            "LKR ${DecimalFormat("#,##0", symbols).format(amount)}"
+        } else {
+            "LKR ${DecimalFormat("#,##0.00", symbols).format(amount)}"
+        }
         return match.value to listOf(rsFmt, lkrFmt)
     }
 
-    fun timeAwareGreeting(): String {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    fun timeAwareGreeting(hour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)): String {
         return when (hour) {
             in 4..11 -> "සුභ උදෑසනක්! "
             in 12..16 -> "සුභ දහවලක්! "
@@ -81,43 +86,64 @@ object SmartTools {
         }
     }
 
-    fun todayDate(): String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-    fun currentTime(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    fun todayDate(now: Date = Date()): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
 
-    // Safe recursive-descent arithmetic parser (+, -, *, /, unary minus)
+    fun currentTime(now: Date = Date()): String =
+        SimpleDateFormat("HH:mm", Locale.US).format(now)
+
+    // Safe recursive-descent arithmetic parser (+, -, *, /, unary minus, and percentage operands)
     private fun evalExpr(input: String): Double {
         var pos = 0
         fun peek(): Char = if (pos < input.length) input[pos] else '\u0000'
         fun consume(): Char = input[pos++]
 
-        fun parseNumber(): Double {
+        fun parseNumberWithPct(): Pair<Double, Boolean> {
             val start = pos
             if (peek() == '-' || peek() == '+') consume()
+            val numStart = pos
             while (peek().isDigit() || peek() == '.') consume()
-            if (pos == start) throw IllegalArgumentException("Expected number")
-            return input.substring(start, pos).toDouble()
+            if (pos == numStart) throw IllegalArgumentException("Expected number")
+            val num = input.substring(start, pos).toDouble()
+            val isPct = if (peek() == '%') {
+                consume()
+                true
+            } else {
+                false
+            }
+            return num to isPct
         }
 
-        fun parseTerm(): Double {
-            var left = parseNumber()
+        fun parseTerm(): Pair<Double, Boolean> {
+            var (left, leftPct) = parseNumberWithPct()
+            if (leftPct) left /= 100.0
             while (peek() == '*' || peek() == '/') {
                 val op = consume()
-                val right = parseNumber()
-                if (op == '*') left *= right
-                else {
+                val (rightRaw, rightPct) = parseNumberWithPct()
+                val right = if (rightPct) rightRaw / 100.0 else rightRaw
+                if (op == '*') {
+                    left *= right
+                } else {
                     if (right == 0.0) throw ArithmeticException("Divide by zero")
                     left /= right
                 }
             }
-            return left
+            return left to false
         }
 
         fun parseAddSub(): Double {
-            var left = parseTerm()
+            var (left, _) = parseTerm()
             while (peek() == '+' || peek() == '-') {
                 val op = consume()
-                val right = parseTerm()
-                left = if (op == '+') left + right else left - right
+                val savedPos = pos
+                val (num, isPct) = parseNumberWithPct()
+                val termVal = if (isPct && peek() != '*' && peek() != '/') {
+                    left * (num / 100.0)
+                } else {
+                    pos = savedPos
+                    parseTerm().first
+                }
+                left = if (op == '+') left + termVal else left - termVal
             }
             return left
         }

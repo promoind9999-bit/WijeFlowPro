@@ -16,19 +16,19 @@
     <color name="wf_text_secondary">#9AA3B2</color>
     <color name="wf_text_muted">#687182</color>
 
-    <!-- Keyboard Graphite Dark Theme -->
-    <color name="kb_dark_bg">#181B20</color>
-    <color name="kb_dark_bar">#1E2229</color>
-    <color name="kb_dark_divider">#262B34</color>
+    <!-- Keyboard Slate Dark Theme (Default v1.7) -->
+    <color name="kb_dark_bg">#232B30</color>
+    <color name="kb_dark_bar">#1D2428</color>
+    <color name="kb_dark_divider">#192024</color>
     <color name="kb_dark_key">#00000000</color>
     <color name="kb_dark_key_special">#00000000</color>
-    <color name="kb_dark_space">#262B34</color>
-    <color name="kb_dark_key_pressed">#2F3642</color>
-    <color name="kb_dark_card">#22262E</color>
-    <color name="kb_dark_enter">#6DC4BA</color>
-    <color name="kb_dark_enter_icon">#0D1D1B</color>
-    <color name="kb_dark_text">#ECEFF4</color>
-    <color name="kb_dark_hint">#7A8394</color>
+    <color name="kb_dark_space">#323B41</color>
+    <color name="kb_dark_key_pressed">#38444B</color>
+    <color name="kb_dark_card">#2B353B</color>
+    <color name="kb_dark_enter">#7FCBC6</color>
+    <color name="kb_dark_enter_icon">#FFFFFF</color>
+    <color name="kb_dark_text">#F2F6F8</color>
+    <color name="kb_dark_hint">#8B979F</color>
 
     <!-- Keyboard Pure OLED Black Theme -->
     <color name="kb_oled_bg">#000000</color>

@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class QuickReplyDatabase(context: Context) :
-    SQLiteOpenHelper(context, "wijeflow_replies.db", null, 1) {
+    SQLiteOpenHelper(AppPrefs.storageContext(context), "wijeflow_replies.db", null, 1) {
 
     companion object {
         const val TABLE = "quick_replies"

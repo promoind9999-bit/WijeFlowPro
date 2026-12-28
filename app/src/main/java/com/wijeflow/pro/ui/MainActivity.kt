@@ -106,6 +106,11 @@ class MainActivity : AppCompatActivity() {
         refreshReplies()
     }
 
+    override fun onDestroy() {
+        if (::db.isInitialized) db.close()
+        super.onDestroy()
+    }
+
     private fun updateKeyboardStatus() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val isEnabled = imm.enabledInputMethodList.any { it.packageName == packageName }
@@ -229,82 +234,33 @@ class MainActivity : AppCompatActivity() {
         val b = DialogSettingsBinding.inflate(layoutInflater)
         dialog.setContentView(b.root)
 
+        val sinhalaTypeface = com.wijeflow.pro.keyboard.KeyboardTheme.loadSinhalaTypeface(this)
+        if (sinhalaTypeface != null) {
+            b.previewRow1.typeface = sinhalaTypeface
+            b.previewSpace.typeface = sinhalaTypeface
+        }
+
         fun refreshPreview() {
-            val isLight = prefs.kbTheme == "light"
-            val isOled = prefs.kbTheme == "oled"
-            val isIndigo = prefs.kbTheme == "indigo"
-            val isForest = prefs.kbTheme == "forest"
-            val bg = ContextCompat.getColor(
-                this,
-                when {
-                    isLight -> R.color.kb_light_bg
-                    isOled -> R.color.kb_oled_bg
-                    isIndigo -> R.color.kb_indigo_bg
-                    isForest -> R.color.kb_forest_bg
-                    else -> R.color.kb_dark_bg
-                }
-            )
-            val spaceBg = ContextCompat.getColor(
-                this,
-                when {
-                    isLight -> R.color.kb_light_space
-                    isOled -> R.color.kb_oled_space
-                    isIndigo -> R.color.kb_indigo_space
-                    isForest -> R.color.kb_forest_space
-                    else -> R.color.kb_dark_space
-                }
-            )
-            val textCol = ContextCompat.getColor(
-                this,
-                when {
-                    isLight -> R.color.kb_light_text
-                    isOled -> R.color.kb_oled_text
-                    isIndigo -> R.color.kb_indigo_text
-                    isForest -> R.color.kb_forest_text
-                    else -> R.color.kb_dark_text
-                }
-            )
-            val hintCol = ContextCompat.getColor(
-                this,
-                when {
-                    isLight -> R.color.kb_light_hint
-                    isOled -> R.color.kb_oled_hint
-                    isIndigo -> R.color.kb_indigo_hint
-                    isForest -> R.color.kb_forest_hint
-                    else -> R.color.kb_dark_hint
-                }
-            )
-            val accentCol = when (prefs.accentTheme) {
-                "emerald" -> Color.parseColor(if (isLight) "#059669" else "#34D399")
-                "amber" -> Color.parseColor(if (isLight) "#D97706" else "#F5B041")
-                "mono" -> Color.parseColor(if (isLight) "#1F2937" else "#E5E7EB")
-                else -> ContextCompat.getColor(this, if (isLight) R.color.kb_light_enter else R.color.kb_dark_enter)
-            }
-            val onAccentCol = when (prefs.accentTheme) {
-                "amber" -> Color.parseColor("#1F1300")
-                "mono" -> Color.parseColor(if (isLight) "#FFFFFF" else "#111318")
-                else -> Color.parseColor(if (isLight) "#FFFFFF" else "#0D1D1B")
-            }
+            val palette = com.wijeflow.pro.keyboard.KeyboardTheme.resolve(this, prefs.kbTheme, prefs.accentTheme)
             b.previewCard.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(14).toFloat()
-                setColor(bg)
+                setColor(palette.bg)
                 setStroke(dp(1), ContextCompat.getColor(this@MainActivity, R.color.wf_stroke))
             }
             b.previewNumRow.visibility = if (prefs.numberRowEnabled) View.VISIBLE else View.GONE
-            b.previewNumRow.setTextColor(hintCol)
-            b.previewRow1.setTextColor(textCol)
-            b.previewSpace.setTextColor(hintCol)
+            b.previewNumRow.setTextColor(palette.hint)
+            b.previewRow1.setTextColor(palette.text)
+            b.previewSpace.setTextColor(palette.hint)
             b.previewSpace.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(8).toFloat()
-                setColor(spaceBg)
+                setColor(palette.space)
             }
-            b.previewEnter.setTextColor(onAccentCol)
+            b.previewEnter.setTextColor(palette.onAccent)
             b.previewEnter.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(13).toFloat()
-                setColor(accentCol)
+                shape = GradientDrawable.OVAL
+                setColor(palette.accent)
             }
         }
 
@@ -421,7 +377,12 @@ class MainActivity : AppCompatActivity() {
 
         b.btnImportJson.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clipText = cm.primaryClip?.getItemAt(0)?.text?.toString()
+            val clipText = try {
+                val clip = cm.primaryClip
+                if (clip != null && clip.itemCount > 0) clip.getItemAt(0)?.text?.toString() else null
+            } catch (_: Exception) {
+                null
+            }
             if (clipText.isNullOrBlank()) {
                 Toast.makeText(this, "Clipboard එකේ JSON නෑ", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener

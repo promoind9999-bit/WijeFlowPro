@@ -2,12 +2,34 @@ package com.wijeflow.pro.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.os.UserManager
 import org.json.JSONArray
 import org.json.JSONObject
 
 class AppPrefs(context: Context) {
+    private val safeContext: Context = storageContext(context)
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("wijeflow_prefs", Context.MODE_PRIVATE)
+        safeContext.getSharedPreferences("wijeflow_prefs", Context.MODE_PRIVATE)
+
+    companion object {
+        fun isUserUnlocked(context: Context): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                (context.getSystemService(Context.USER_SERVICE) as? UserManager)?.isUserUnlocked ?: true
+            } else {
+                true
+            }
+        }
+
+        fun storageContext(context: Context): Context {
+            val appCtx = context.applicationContext ?: context
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !isUserUnlocked(appCtx)) {
+                appCtx.createDeviceProtectedStorageContext()
+            } else {
+                appCtx
+            }
+        }
+    }
 
     var autoSendWhatsApp: Boolean
         get() = prefs.getBoolean("auto_send_wa", true)
@@ -88,11 +110,11 @@ class AppPrefs(context: Context) {
         get() = prefs.getString("last_lang", "si") ?: "si"
         set(value) = prefs.edit().putString("last_lang", value).apply()
 
-    fun getClipboardHistory(): List<String> {
+    private fun getClipboardEntries(): MutableList<Pair<String, Long>> {
         val raw = prefs.getString("clip_history", "[]") ?: "[]"
         val now = System.currentTimeMillis()
         val maxAgeMs = 60L * 60L * 1000L // Ghost Clipboard: 60 minutes auto-expire
-        val validItems = mutableListOf<String>()
+        val validEntries = mutableListOf<Pair<String, Long>>()
         val keptJson = JSONArray()
         var mutated = false
         try {
@@ -103,13 +125,13 @@ class AppPrefs(context: Context) {
                     val t = elem.optString("text", "")
                     val ts = elem.optLong("ts", now)
                     if (t.isNotBlank() && (!ghostClipboardEnabled || (now - ts) <= maxAgeMs)) {
-                        validItems.add(t)
+                        validEntries.add(t to ts)
                         keptJson.put(elem)
                     } else {
                         mutated = true
                     }
                 } else if (elem is String && elem.isNotBlank()) {
-                    validItems.add(elem)
+                    validEntries.add(elem to now)
                     keptJson.put(JSONObject().put("text", elem).put("ts", now))
                     mutated = true
                 }
@@ -118,22 +140,24 @@ class AppPrefs(context: Context) {
                 prefs.edit().putString("clip_history", keptJson.toString()).apply()
             }
         } catch (_: Exception) {
-            return emptyList()
+            return mutableListOf()
         }
-        return validItems
+        return validEntries
     }
+
+    fun getClipboardHistory(): List<String> = getClipboardEntries().map { it.first }
 
     fun pushClipboard(text: String) {
         val clean = text.trim()
         if (clean.isEmpty() || clean.length > 1000) return
         val now = System.currentTimeMillis()
-        val current = getClipboardHistory().toMutableList()
-        current.remove(clean)
-        current.add(0, clean)
+        val current = getClipboardEntries()
+        current.removeAll { it.first == clean }
+        current.add(0, clean to now)
         val trimmed = current.take(20)
         val arr = JSONArray()
-        trimmed.forEach {
-            arr.put(JSONObject().put("text", it).put("ts", now))
+        trimmed.forEach { (itemText, itemTs) ->
+            arr.put(JSONObject().put("text", itemText).put("ts", itemTs))
         }
         prefs.edit().putString("clip_history", arr.toString()).apply()
     }

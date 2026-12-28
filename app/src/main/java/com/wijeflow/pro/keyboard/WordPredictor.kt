@@ -4,13 +4,52 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.wijeflow.pro.data.AppPrefs
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 /**
  * 100% offline, privacy-first word frequency predictor.
- * Pre-seeded with everyday Sinhala & Sri Lankan WhatsApp business vocabulary
- * plus common English words. Learns from the user's own typing automatically.
+ * Uses an in-memory snapshot for zero-I/O, sub-millisecond suggestions during fast typing
+ * and flushes learned words asynchronously on a single background thread.
  */
-class WordPredictor(context: Context) : SQLiteOpenHelper(context, "wijeflow_words.db", null, 1) {
+class WordPredictor(context: Context) :
+    SQLiteOpenHelper(AppPrefs.storageContext(context), "wijeflow_words.db", null, 1) {
+
+    private data class WordEntry(val word: String, val freq: Int, val lastUsed: Long)
+
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val siWords = ConcurrentHashMap<String, WordEntry>()
+    private val enWords = ConcurrentHashMap<String, WordEntry>()
+    @Volatile
+    private var loaded = false
+
+    init {
+        preloadAsync()
+    }
+
+    private fun preloadAsync() {
+        ioExecutor.execute {
+            try {
+                val db = readableDatabase
+                val cursor = db.rawQuery("SELECT word, lang, freq, last_used FROM words", null)
+                cursor.use { c ->
+                    while (c.moveToNext()) {
+                        val w = c.getString(0)
+                        val lang = c.getString(1)
+                        val freq = c.getInt(2)
+                        val lastUsed = c.getLong(3)
+                        val map = if (lang == "si") siWords else enWords
+                        map[w] = WordEntry(w, freq, lastUsed)
+                    }
+                }
+                loaded = true
+            } catch (_: Exception) {
+                // Keep IME silky-smooth even before first unlock
+            }
+        }
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -91,42 +130,47 @@ class WordPredictor(context: Context) : SQLiteOpenHelper(context, "wijeflow_word
     }
 
     fun learnWord(rawWord: String, lang: String) {
-        val word = rawWord.trim()
-        if (word.length < 2 || word.length > 32) return
-        if (word.all { it.isDigit() }) return
-        try {
-            val db = writableDatabase
-            val now = System.currentTimeMillis()
-            db.execSQL(
-                """
-                INSERT INTO words (word, lang, freq, last_used) VALUES (?, ?, 1, ?)
-                ON CONFLICT(word, lang) DO UPDATE SET freq = freq + 1, last_used = ?
-                """.trimIndent(),
-                arrayOf(word, lang, now, now)
-            )
-        } catch (_: Exception) {
-            // Keep IME silky-smooth even if storage is busy
+        val cleaned = rawWord.trim()
+        if (cleaned.length < 2 || cleaned.length > 32) return
+        if (cleaned.all { it.isDigit() }) return
+        val word = if (lang == "en") cleaned.lowercase(Locale.ROOT) else cleaned
+        val now = System.currentTimeMillis()
+        val map = if (lang == "si") siWords else enWords
+        val prev = map[word]
+        map[word] = WordEntry(word, (prev?.freq ?: 0) + 1, now)
+
+        ioExecutor.execute {
+            try {
+                val db = writableDatabase
+                db.execSQL(
+                    """
+                    INSERT INTO words (word, lang, freq, last_used) VALUES (?, ?, 1, ?)
+                    ON CONFLICT(word, lang) DO UPDATE SET freq = freq + 1, last_used = ?
+                    """.trimIndent(),
+                    arrayOf(word, lang, now, now)
+                )
+            } catch (_: Exception) {
+                // Keep IME silky-smooth even if storage is busy
+            }
         }
     }
 
     fun suggest(prefix: String, lang: String, limit: Int = 3): List<String> {
         val clean = prefix.trim()
-        if (clean.isEmpty()) return emptyList()
-        val out = mutableListOf<String>()
-        try {
-            val db = readableDatabase
-            val cursor = db.rawQuery(
-                "SELECT word FROM words WHERE lang = ? AND word LIKE ? AND word != ? ORDER BY freq DESC, last_used DESC LIMIT ?",
-                arrayOf(lang, "$clean%", clean, limit.toString())
-            )
-            cursor.use {
-                while (it.moveToNext()) {
-                    out.add(it.getString(0))
-                }
-            }
-        } catch (_: Exception) {
-            return emptyList()
-        }
-        return out
+        if (clean.isEmpty() || !loaded) return emptyList()
+        val normalized = if (lang == "en") clean.lowercase(Locale.ROOT) else clean
+        val map = if (lang == "si") siWords else enWords
+        return map.values
+            .asSequence()
+            .filter { it.word.startsWith(normalized) && it.word != normalized }
+            .sortedWith(compareByDescending<WordEntry> { it.freq }.thenByDescending { it.lastUsed })
+            .take(limit)
+            .map { it.word }
+            .toList()
+    }
+
+    override fun close() {
+        ioExecutor.shutdown()
+        super.close()
     }
 }
